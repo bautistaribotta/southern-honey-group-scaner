@@ -6,30 +6,35 @@ import {
   PlusJakartaSans_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { DefaultTheme, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { SQLiteProvider } from 'expo-sqlite';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-import { Colors } from '@/constants/theme';
+import { Colors, FontFamily, FontSize } from '@/constants/theme';
+import { UsuarioProvider, useUsuario } from '@/context/usuario';
+import { migrarBase } from '@/db/esquema';
 
 SplashScreen.preventAutoHideAsync();
+
+const c = Colors.light;
 
 // Tema de navegacion con los colores de marca (solo modo claro, como la web)
 const temaNavegacion = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    primary: Colors.light.brand,
-    background: Colors.light.surfaceApp,
-    card: Colors.light.surfaceCard,
-    text: Colors.light.textStrong,
-    border: Colors.light.borderSubtle,
-    notification: Colors.light.danger,
+    primary: c.brandActive,
+    background: c.surfaceApp,
+    card: c.surfaceApp,
+    text: c.textStrong,
+    border: c.borderSubtle,
+    notification: c.danger,
   },
 };
 
-export default function TabLayout() {
+export default function RootLayout() {
   const [fuentesCargadas, errorFuentes] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
@@ -42,9 +47,61 @@ export default function TabLayout() {
   if (!fuentesCargadas && !errorFuentes) return null;
 
   return (
+    <SQLiteProvider databaseName="scaner.db" onInit={migrarBase}>
+      <UsuarioProvider>
+        <Navegacion />
+      </UsuarioProvider>
+    </SQLiteProvider>
+  );
+}
+
+function Navegacion() {
+  const { nombre, cargando } = useUsuario();
+
+  useEffect(() => {
+    if (!cargando) SplashScreen.hideAsync();
+  }, [cargando]);
+
+  if (cargando) return null;
+
+  return (
     <ThemeProvider value={temaNavegacion}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerShadowVisible: false,
+          headerTintColor: c.brandSecondary,
+          headerTitleStyle: {
+            fontFamily: FontFamily.bold,
+            fontSize: FontSize.md,
+            color: c.textStrong,
+          },
+          headerBackButtonDisplayMode: 'minimal',
+          contentStyle: { backgroundColor: c.surfaceApp },
+        }}>
+        {/* Sin nombre cargado solo se puede ver la bienvenida */}
+        <Stack.Protected guard={!nombre}>
+          <Stack.Screen name="bienvenida" options={{ headerShown: false }} />
+        </Stack.Protected>
+
+        <Stack.Protected guard={!!nombre}>
+          <Stack.Screen name="index" options={{ title: 'Cargas' }} />
+          <Stack.Screen
+            name="nueva-carga"
+            options={{ title: 'Nueva carga', presentation: 'modal' }}
+          />
+          <Stack.Screen name="usuario" options={{ title: 'Tu nombre', presentation: 'modal' }} />
+          <Stack.Screen name="carga/[id]/index" options={{ title: 'Carga' }} />
+          <Stack.Screen
+            name="carga/[id]/escanear"
+            options={{ headerShown: false, presentation: 'fullScreenModal' }}
+          />
+          <Stack.Screen
+            name="carga/[id]/tambor/[tamborId]"
+            options={{ title: 'Editar tambor', presentation: 'modal' }}
+          />
+        </Stack.Protected>
+      </Stack>
     </ThemeProvider>
   );
 }

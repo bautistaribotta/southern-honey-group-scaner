@@ -4,8 +4,6 @@
  * en la web, se actualiza el mismo string aca.
  */
 
-import '@/global.css';
-
 import { Platform } from 'react-native';
 
 import { oklch } from '@/constants/oklch';
@@ -44,6 +42,11 @@ export const Paleta = {
   danger50: oklch('95.794% 0.0163 17.441'),
   danger500: oklch('59.655% 0.1818 24.512'),
   danger600: oklch('54.818% 0.1821 25.563'),
+
+  /* Etiqueta de cera (--color-cera-* de base.css) */
+  ceraFondo: oklch('98.73% 0.0262 102.21'),
+  ceraTexto: oklch('55.38% 0.1207 66.44'),
+  ceraBorde: oklch('94.51% 0.1243 101.54'),
 
   blanco: oklch('100% 0 0'),
   blancoTransparente6: oklch('100% 0 0 / 0.06'),
@@ -137,12 +140,6 @@ export const Fonts = Platform.select({
     serif: 'serif',
     rounded: 'normal',
     mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
   },
 });
 

@@ -59,8 +59,7 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission:
-          'La cámara se usa para escanear el código de barras de los tambores.',
+        cameraPermission: 'La cámara se usa para escanear el código de barras de los tambores.',
         recordAudioAndroid: false,
         barcodeScannerEnabled: true,
       },

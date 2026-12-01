@@ -1,98 +1,199 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Link, Stack, router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Boton } from '@/components/boton';
+import { Icono } from '@/components/icono';
+import { PildoraTipo } from '@/components/tipo-carga';
+import { Colors, FontFamily, FontSize, Radius, Shadow } from '@/constants/theme';
+import { useUsuario } from '@/context/usuario';
+import { listarCargas, netoTotal, type CargaResumen } from '@/db/repositorio';
+import { formatearFecha } from '@/lib/fechas';
+import { formatearKilos } from '@/lib/kilos';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+const c = Colors.light;
+
+/** Pantalla principal: listado de todas las cargas, de la mas nueva a la mas vieja. */
+export default function Cargas() {
+  const db = useSQLiteContext();
+  const { nombre } = useUsuario();
+  const insets = useSafeAreaInsets();
+  const [cargas, setCargas] = useState<CargaResumen[] | null>(null);
+
+  // Se recarga cada vez que se vuelve a esta pantalla (despues de escanear, borrar, etc.)
+  useFocusEffect(
+    useCallback(() => {
+      listarCargas(db).then(setCargas);
+    }, [db])
+  );
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <View style={styles.pantalla}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Link href="/usuario" asChild>
+              <Pressable
+                style={styles.usuario}
+                accessibilityLabel={`Usuario: ${nombre}. Cambiar nombre`}>
+                <Icono nombre="persona" color={c.textMuted} tamanio={18} />
+                <Text style={styles.usuarioTexto} numberOfLines={1}>
+                  {nombre}
+                </Text>
+              </Pressable>
+            </Link>
+          ),
+        }}
+      />
+
+      <FlatList
+        data={cargas ?? []}
+        keyExtractor={(carga) => carga.id}
+        contentContainerStyle={[styles.lista, { paddingBottom: insets.bottom + 100 }]}
+        contentInsetAdjustmentBehavior="automatic"
+        ListEmptyComponent={cargas ? <SinCargas /> : undefined}
+        renderItem={({ item }) => <TarjetaCarga carga={item} />}
+      />
+
+      <View style={[styles.pie, { paddingBottom: insets.bottom + 12 }]}>
+        <Boton titulo="Nueva carga" icono="agregar" onPress={() => router.push('/nueva-carga')} />
+      </View>
+    </View>
   );
 }
 
-export default function HomeScreen() {
+function TarjetaCarga({ carga }: { carga: CargaResumen }) {
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <Pressable
+      onPress={() => router.push({ pathname: '/carga/[id]', params: { id: carga.id } })}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.tarjeta, pressed && styles.tarjetaPresionada]}>
+      <View style={styles.tarjetaCuerpo}>
+        <View style={styles.tarjetaFila}>
+          <Text style={styles.cliente} numberOfLines={1}>
+            {carga.cliente}
+          </Text>
+          <PildoraTipo tipo={carga.tipo} />
+        </View>
+        <Text style={styles.detalle}>
+          {formatearFecha(carga.fecha)} · {carga.cantidad}{' '}
+          {carga.cantidad === 1 ? 'tambor' : 'tambores'}
+        </Text>
+        <Text style={styles.neto}>{formatearKilos(netoTotal(carga))} kg neto</Text>
+      </View>
+      <Icono nombre="flecha" color={c.iconSubtle} tamanio={18} />
+    </Pressable>
+  );
+}
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+function SinCargas() {
+  return (
+    <View style={styles.vacio}>
+      <Icono nombre="cargas" color={c.iconSubtle} tamanio={44} />
+      <Text style={styles.vacioTitulo}>Todavía no hay cargas</Text>
+      <Text style={styles.vacioTexto}>
+        Tocá “Nueva carga”, completá el cliente y empezá a escanear los tambores.
+      </Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  pantalla: {
     flex: 1,
-    justifyContent: 'center',
+  },
+  lista: {
+    padding: 16,
+    gap: 12,
+    flexGrow: 1,
+  },
+  usuario: {
     flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
     alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    gap: 6,
+    maxWidth: 160,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    backgroundColor: c.surfaceSunken,
   },
-  heroSection: {
+  usuarioTexto: {
+    fontFamily: FontFamily.semibold,
+    fontSize: FontSize.sm,
+    color: c.textBody,
+    flexShrink: 1,
+  },
+  tarjeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 16,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: c.borderSubtle,
+    backgroundColor: c.surfaceCard,
+    ...Shadow.xs,
+  },
+  tarjetaPresionada: {
+    backgroundColor: c.surfaceHover,
+  },
+  tarjetaCuerpo: {
+    flex: 1,
+    gap: 4,
+  },
+  tarjetaFila: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cliente: {
+    flexShrink: 1,
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.md,
+    color: c.textStrong,
+  },
+  detalle: {
+    fontFamily: FontFamily.medium,
+    fontSize: FontSize.sm,
+    color: c.textMuted,
+  },
+  neto: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.base,
+    color: c.brandSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  vacio: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    gap: 10,
+    paddingHorizontal: 24,
+    paddingVertical: 64,
   },
-  title: {
+  vacioTitulo: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.lg,
+    color: c.textStrong,
+  },
+  vacioTexto: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.base,
+    lineHeight: 22,
+    color: c.textMuted,
     textAlign: 'center',
   },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  pie: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    backgroundColor: c.surfaceApp,
+    borderTopWidth: 1,
+    borderTopColor: c.borderSubtle,
   },
 });
