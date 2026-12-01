@@ -70,6 +70,13 @@ const config: ExpoConfig = {
     typedRoutes: true,
     reactCompiler: true,
   },
+  // Vincula la app con el proyecto de EAS (builds y subidas a las tiendas)
+  owner: 'bauribotta',
+  extra: {
+    eas: {
+      projectId: '498b9045-e80e-4f8d-8766-1afd6101738e',
+    },
+  },
 };
 
 export default config;
