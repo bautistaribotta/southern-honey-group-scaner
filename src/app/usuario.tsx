@@ -9,10 +9,14 @@ export default function Usuario() {
   const { nombre, cambiarNombre } = useUsuario();
 
   return (
-    <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={styles.contenido}
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled">
       <FormNombre
         inicial={nombre ?? ''}
         tituloBoton="Guardar"
+        enModal
         onGuardar={async (nuevo) => {
           await cambiarNombre(nuevo);
           router.back();
