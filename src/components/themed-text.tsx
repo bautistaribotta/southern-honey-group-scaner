@@ -1,6 +1,6 @@
-import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
+import { StyleSheet, Text, type TextProps } from 'react-native';
 
-import { Fonts, ThemeColor } from '@/constants/theme';
+import { Fonts, FontFamily, FontSize, ThemeColor, Tracking } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export type ThemedTextProps = TextProps & {
@@ -10,48 +10,55 @@ export type ThemedTextProps = TextProps & {
 
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
+  const colorPorTipo = type === 'linkPrimary' ? theme.link : theme[themeColor ?? 'text'];
 
-  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  return <Text style={[{ color: colorPorTipo }, styles[type], style]} {...rest} />;
 }
 
+/**
+ * Con fuentes propias, React Native no sintetiza pesos: cada peso es una familia
+ * distinta, por eso se usa fontFamily en vez de fontWeight.
+ */
 const styles = StyleSheet.create({
   small: {
-    fontSize: 14,
+    fontFamily: FontFamily.medium,
+    fontSize: FontSize.sm,
     lineHeight: 20,
-    fontWeight: 500,
   },
   smallBold: {
-    fontSize: 14,
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.sm,
     lineHeight: 20,
-    fontWeight: 700,
   },
   default: {
-    fontSize: 16,
+    fontFamily: FontFamily.medium,
+    fontSize: FontSize.base,
     lineHeight: 24,
-    fontWeight: 500,
   },
   title: {
-    fontSize: 48,
-    fontWeight: 600,
-    lineHeight: 52,
+    fontFamily: FontFamily.extra,
+    fontSize: FontSize['4xl'],
+    lineHeight: 48,
+    letterSpacing: FontSize['4xl'] * Tracking.tight,
   },
   subtitle: {
-    fontSize: 32,
-    lineHeight: 44,
-    fontWeight: 600,
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.xl,
+    lineHeight: 32,
+    letterSpacing: FontSize.xl * Tracking.tight,
   },
   link: {
+    fontFamily: FontFamily.semibold,
+    fontSize: FontSize.sm,
     lineHeight: 30,
-    fontSize: 14,
   },
   linkPrimary: {
+    fontFamily: FontFamily.semibold,
+    fontSize: FontSize.sm,
     lineHeight: 30,
-    fontSize: 14,
-    color: '#3c87f7',
   },
   code: {
     fontFamily: Fonts.mono,
-    fontWeight: Platform.select({ android: 700 }) ?? 500,
-    fontSize: 12,
+    fontSize: FontSize.xs,
   },
 });
