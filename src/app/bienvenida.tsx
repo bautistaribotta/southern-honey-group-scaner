@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,34 +9,42 @@ import { useUsuario } from '@/context/usuario';
 
 const c = Colors.light;
 
+// La misma foto del login de la app web
+const FOTO_FONDO = require('@/assets/images/bienvenida-apicultor.webp');
+
 /** Primer ingreso: se pide el nombre de quien carga los tambores. */
 export default function Bienvenida() {
   const { cambiarNombre } = useUsuario();
 
   return (
-    <SafeAreaView style={styles.pantalla}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
-          <View style={styles.encabezado}>
-            <View style={styles.marca}>
-              <Icono nombre="escanear" color={c.textOnHoney} tamanio={30} />
+    <View style={styles.pantalla}>
+      <Image source={FOTO_FONDO} style={StyleSheet.absoluteFill} contentFit="cover" />
+      {/* Velo con tinte pino, como en la web, para que el texto blanco se lea sobre la foto */}
+      <View style={[StyleSheet.absoluteFill, styles.velo]} />
+      <SafeAreaView style={styles.flex}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
+            <View style={styles.encabezado}>
+              <View style={styles.marca}>
+                <Icono nombre="escanear" color={c.textOnHoney} tamanio={30} />
+              </View>
+              <Text style={styles.titulo}>Bienvenido</Text>
+              <Text style={styles.subtitulo}>
+                Registrá los tambores escaneando su código y cargando los kilos y la tara.
+              </Text>
             </View>
-            <Text style={styles.titulo}>Bienvenido</Text>
-            <Text style={styles.subtitulo}>
-              Registrá los tambores escaneando su código y cargando los kilos y la tara.
-            </Text>
-          </View>
 
-          <View style={styles.tarjeta}>
-            <Text style={styles.pregunta}>¿Cómo te llamás?</Text>
-            {/* Al guardar, Stack.Protected lleva solo al listado de cargas */}
-            <FormNombre tituloBoton="Empezar" onGuardar={cambiarNombre} />
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+            <View style={styles.tarjeta}>
+              <Text style={styles.pregunta}>¿Cómo te llamás?</Text>
+              {/* Al guardar, Stack.Protected lleva solo al listado de cargas */}
+              <FormNombre tituloBoton="Empezar" onGuardar={cambiarNombre} />
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
   );
 }
 
@@ -43,6 +52,9 @@ const styles = StyleSheet.create({
   pantalla: {
     flex: 1,
     backgroundColor: c.brandSecondary,
+  },
+  velo: {
+    backgroundColor: c.overlay,
   },
   flex: {
     flex: 1,
