@@ -91,6 +91,21 @@ export async function crearCarga(
   return id;
 }
 
+/** Cambia fecha, cliente y tipo. El usuario queda el de quien creo la carga. */
+export async function actualizarCarga(
+  db: SQLiteDatabase,
+  id: string,
+  datos: Pick<Carga, 'fecha' | 'cliente' | 'tipo'>
+) {
+  await db.runAsync(
+    'UPDATE cargas SET fecha = ?, cliente = ?, tipo = ? WHERE id = ?',
+    datos.fecha,
+    datos.cliente,
+    datos.tipo,
+    id
+  );
+}
+
 export async function eliminarCarga(db: SQLiteDatabase, id: string) {
   await db.runAsync('DELETE FROM cargas WHERE id = ?', id);
 }

@@ -9,7 +9,6 @@ import { Icono } from '@/components/icono';
 import { PildoraTipo } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius, Shadow } from '@/constants/theme';
 import {
-  eliminarCarga,
   listarTambores,
   netoTotal,
   obtenerCarga,
@@ -40,25 +39,6 @@ export default function DetalleCarga() {
     }, [db, id])
   );
 
-  function confirmarEliminar() {
-    if (!carga) return;
-    Alert.alert(
-      'Eliminar carga',
-      `Se van a borrar la carga de ${carga.cliente} y sus ${carga.cantidad} tambores. No se puede deshacer.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            await eliminarCarga(db, carga.id);
-            router.back();
-          },
-        },
-      ]
-    );
-  }
-
   async function exportar() {
     if (!carga) return;
     setExportando(true);
@@ -80,11 +60,13 @@ export default function DetalleCarga() {
           title: carga.cliente,
           headerRight: () => (
             <Pressable
-              onPress={confirmarEliminar}
+              onPress={() =>
+                router.push({ pathname: '/carga/[id]/editar', params: { id: carga.id } })
+              }
               hitSlop={12}
               accessibilityRole="button"
-              accessibilityLabel="Eliminar carga">
-              <Icono nombre="eliminar" color={c.danger} tamanio={22} />
+              accessibilityLabel="Editar carga">
+              <Icono nombre="editar" color={c.brandSecondary} tamanio={22} />
             </Pressable>
           ),
         }}

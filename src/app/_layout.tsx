@@ -93,6 +93,10 @@ function Navegacion() {
           <Stack.Screen name="usuario" options={{ title: 'Tu nombre', presentation: 'modal' }} />
           <Stack.Screen name="carga/[id]/index" options={{ title: 'Carga' }} />
           <Stack.Screen
+            name="carga/[id]/editar"
+            options={{ title: 'Editar carga', presentation: 'modal' }}
+          />
+          <Stack.Screen
             name="carga/[id]/escanear"
             options={{ headerShown: false, presentation: 'fullScreenModal' }}
           />

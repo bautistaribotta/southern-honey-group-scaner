@@ -11,6 +11,7 @@ export const ICONOS = {
   agregar: { ios: 'plus', android: 'add', web: 'add' },
   escanear: { ios: 'barcode.viewfinder', android: 'barcode_scanner', web: 'barcode_scanner' },
   compartir: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
+  editar: { ios: 'pencil', android: 'edit', web: 'edit' },
   eliminar: { ios: 'trash', android: 'delete', web: 'delete' },
   persona: { ios: 'person.crop.circle', android: 'person', web: 'person' },
   flecha: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
