@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Boton } from '@/components/boton';
 import { Icono } from '@/components/icono';
+import { PildoraExportada } from '@/components/pildora-exportada';
 import { PildoraTipo } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius, Shadow } from '@/constants/theme';
 import { useUsuario } from '@/context/usuario';
@@ -76,6 +77,7 @@ function TarjetaCarga({ carga }: { carga: CargaResumen }) {
             {carga.cliente}
           </Text>
           <PildoraTipo tipo={carga.tipo} />
+          {carga.exportada_en && <PildoraExportada />}
         </View>
         <Text style={styles.detalle}>
           {formatearFecha(carga.fecha)} · {carga.cantidad}{' '}

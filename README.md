@@ -8,7 +8,7 @@ App mobile (iOS y Android) para registrar tambores de miel y cera en el campo. F
 2. Se crea una **carga** con fecha, cliente y tipo (miel o cera).
 3. Se **escanea** el código de barras de cada tambor con la cámara y se cargan el peso bruto y la tara; la app calcula el neto.
 4. En el detalle de la carga se ven los tambores con sus totales, y se pueden editar o eliminar tanto los tambores como la carga.
-5. La carga se **exporta a CSV** para importarla en el sistema web de Southern Honey Group (formato más abajo).
+5. La carga se **exporta a CSV** (queda marcada como "Exportada") para importarla en el sistema web de Southern Honey Group (formato más abajo).
 
 La sincronización automática con el sistema web todavía no está implementada.
 
@@ -47,7 +47,11 @@ npx expo-doctor
 
 ## Formato del CSV
 
-Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>.csv` (versión 1 del formato, definido en `src/lib/csv.ts`). Si cambia, hay que actualizar también la importación del sistema web.
+Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>_<id corto>.csv` (versión 2 del formato, definido en `src/lib/csv.ts`). Si cambia, hay que actualizar también la importación del sistema web.
+
+Cada carga tiene un identificador único (`id_carga`, un UUID v4 generado en el teléfono al crearla) que va en todas sus filas. El sistema web lo usa para avisar si se intenta importar una carga que ya fue importada. La misma carga puede volver a exportarse con cambios (por ejemplo, un tambor agregado después) y llega con el mismo `id_carga`.
+
+En la app, una carga exportada muestra la marca "Exportada" en el listado. Si después se modifica la carga o alguno de sus tambores, la marca se borra hasta que se vuelva a exportar.
 
 - Codificación UTF-8 con BOM.
 - Separador de columnas `;` y separador decimal `,` (lo que espera Excel en español de Argentina).
@@ -56,6 +60,7 @@ Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>.csv` (versi�
 
 | Columna | Contenido | Ejemplo |
 |---|---|---|
+| `id_carga` | Identificador único de la carga (UUID v4) | `3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34` |
 | `usuario` | Nombre cargado en la app | `Juan Perez` |
 | `fecha` | Fecha de la carga, `AAAA-MM-DD` | `2026-12-01` |
 | `cliente` | Cliente, texto libre | `Apicola Los Robles` |
@@ -66,8 +71,8 @@ Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>.csv` (versi�
 | `peso_neto_kg` | Bruto menos tara | `289,7` |
 
 ```
-usuario;fecha;cliente;tipo;codigo;peso_bruto_kg;tara_kg;peso_neto_kg
-Juan Perez;2026-12-01;Apicola Los Robles;cera;7790001234567;312,5;22,8;289,7
+id_carga;usuario;fecha;cliente;tipo;codigo;peso_bruto_kg;tara_kg;peso_neto_kg
+3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34;Juan Perez;2026-12-01;Apicola Los Robles;cera;7790001234567;312,5;22,8;289,7
 ```
 
 ## Distribución

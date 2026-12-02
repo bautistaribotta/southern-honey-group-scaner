@@ -6,17 +6,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Boton } from '@/components/boton';
 import { Icono } from '@/components/icono';
+import { PildoraExportada } from '@/components/pildora-exportada';
 import { PildoraTipo } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius, Shadow } from '@/constants/theme';
 import {
   listarTambores,
+  marcarExportada,
   netoTotal,
   obtenerCarga,
   type CargaResumen,
   type Tambor,
 } from '@/db/repositorio';
 import { compartirCarga } from '@/lib/csv';
-import { formatearFecha } from '@/lib/fechas';
+import { formatearFecha, formatearFechaHora } from '@/lib/fechas';
 import { formatearKilos, netoDe } from '@/lib/kilos';
 
 const c = Colors.light;
@@ -44,6 +46,8 @@ export default function DetalleCarga() {
     setExportando(true);
     try {
       await compartirCarga(carga, tambores);
+      await marcarExportada(db, carga.id);
+      setCarga(await obtenerCarga(db, carga.id));
     } catch (error) {
       Alert.alert('No se pudo exportar', error instanceof Error ? error.message : String(error));
     } finally {
@@ -149,13 +153,21 @@ function Resumen({ carga }: { carga: CargaResumen }) {
     <View style={styles.resumen}>
       <View style={styles.resumenFila}>
         <Text style={styles.resumenFecha}>{formatearFecha(carga.fecha)}</Text>
-        <PildoraTipo tipo={carga.tipo} />
+        <View style={styles.pildoras}>
+          {carga.exportada_en && <PildoraExportada />}
+          <PildoraTipo tipo={carga.tipo} />
+        </View>
       </View>
       <View style={styles.datos}>
         <Dato etiqueta="Tambores" valor={String(carga.cantidad)} />
         <Dato etiqueta="Neto total" valor={`${formatearKilos(netoTotal(carga))} kg`} destacado />
       </View>
       <Text style={styles.usuario}>Cargado por {carga.usuario}</Text>
+      <Text style={styles.usuario}>
+        {carga.exportada_en
+          ? `Exportada el ${formatearFechaHora(carga.exportada_en)}`
+          : 'Sin exportar, o con cambios desde la última exportación'}
+      </Text>
     </View>
   );
 }
@@ -215,6 +227,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  pildoras: {
+    flexDirection: 'row',
+    gap: 6,
   },
   resumenFecha: {
     fontFamily: FontFamily.semibold,

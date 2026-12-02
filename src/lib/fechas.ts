@@ -16,6 +16,12 @@ export function fechaHoy() {
   return dateAFecha(new Date());
 }
 
+/** Fecha y hora ISO a DD/MM/AAAA HH:MM en hora local, para mostrar. */
+export function formatearFechaHora(iso: string) {
+  const fecha = new Date(iso);
+  return `${formatearFecha(dateAFecha(fecha))} ${dosDigitos(fecha.getHours())}:${dosDigitos(fecha.getMinutes())}`;
+}
+
 /** AAAA-MM-DD a DD/MM/AAAA para mostrar. */
 export function formatearFecha(fecha: string) {
   const [anio, mes, dia] = fecha.split('-');

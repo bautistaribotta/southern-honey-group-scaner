@@ -12,6 +12,8 @@ export type Carga = {
   tipo: TipoCarga;
   usuario: string;
   creada_en: string;
+  /** Ultima exportacion a CSV (ISO). null si nunca se exporto o cambio despues. */
+  exportada_en: string | null;
 };
 
 export type CargaResumen = Carga & {
@@ -104,6 +106,20 @@ export async function actualizarCarga(
     datos.tipo,
     id
   );
+  await desmarcarExportada(db, id);
+}
+
+/** Registra que la carga se acaba de exportar a CSV. */
+export async function marcarExportada(db: SQLiteDatabase, id: string) {
+  await db.runAsync('UPDATE cargas SET exportada_en = ? WHERE id = ?', ahora(), id);
+}
+
+/**
+ * Cualquier cambio en la carga o en sus tambores deja la exportacion vieja
+ * desactualizada: se borra la marca para que se vea que hay que volver a exportar.
+ */
+async function desmarcarExportada(db: SQLiteDatabase, cargaId: string) {
+  await db.runAsync('UPDATE cargas SET exportada_en = NULL WHERE id = ?', cargaId);
 }
 
 export async function eliminarCarga(db: SQLiteDatabase, id: string) {
@@ -167,6 +183,7 @@ export async function agregarTambor(
     datos.tara,
     ahora()
   );
+  await desmarcarExportada(db, datos.cargaId);
 }
 
 export async function actualizarTambor(
@@ -183,10 +200,13 @@ export async function actualizarTambor(
     tambor.tara,
     tambor.id
   );
+  await desmarcarExportada(db, tambor.carga_id);
 }
 
 export async function eliminarTambor(db: SQLiteDatabase, id: string) {
+  const tambor = await obtenerTambor(db, id);
   await db.runAsync('DELETE FROM tambores WHERE id = ?', id);
+  if (tambor) await desmarcarExportada(db, tambor.carga_id);
 }
 
 export function netoTotal(carga: Pick<CargaResumen, 'bruto_total' | 'tara_total'>) {
