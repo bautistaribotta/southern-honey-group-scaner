@@ -129,6 +129,7 @@ export default function Escanear() {
           ) : (
             <Boton titulo="Abrir ajustes" onPress={() => Linking.openSettings()} />
           )}
+          {cantidad > 0 && <BotonFinalizar />}
           <Boton
             titulo="Escribir el código a mano"
             variante="secundario"
@@ -200,6 +201,8 @@ export default function Escanear() {
                 <Text style={styles.avisoTexto}>{aviso.texto}</Text>
               </View>
             )}
+            {/* Aparece desde el primer tambor guardado: cierra el escaner y vuelve al detalle */}
+            {cantidad > 0 && <BotonFinalizar />}
             <Boton
               titulo="Escribir el código a mano"
               icono="teclado"
@@ -220,6 +223,10 @@ export default function Escanear() {
       )}
     </View>
   );
+}
+
+function BotonFinalizar() {
+  return <Boton titulo="Finalizar carga" icono="check" onPress={() => router.back()} />;
 }
 
 type PanelProps = {
