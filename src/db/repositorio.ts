@@ -186,18 +186,6 @@ async function codigoOcupado(
   return fila !== null;
 }
 
-/**
- * Calidad del ultimo tambor cargado en la carga, para proponerla en el
- * siguiente. null si todavia no hay tambores con calidad.
- */
-export async function ultimaCalidad(db: SQLiteDatabase, cargaId: string) {
-  const fila = await db.getFirstAsync<{ calidad: CodigoCalidad }>(
-    'SELECT calidad FROM tambores WHERE carga_id = ? AND calidad IS NOT NULL ORDER BY creado_en DESC LIMIT 1',
-    cargaId
-  );
-  return fila?.calidad ?? null;
-}
-
 /** Si el codigo ya fue cargado en la carga (para avisar al escanear). */
 export function codigoYaCargado(db: SQLiteDatabase, cargaId: string, codigo: string) {
   return codigoOcupado(db, cargaId, codigo);

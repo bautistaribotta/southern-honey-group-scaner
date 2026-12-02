@@ -16,6 +16,7 @@ export const ICONOS = {
   eliminar: { ios: 'trash', android: 'delete', web: 'delete' },
   persona: { ios: 'person.crop.circle', android: 'person', web: 'person' },
   flecha: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  desplegar: { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' },
   teclado: { ios: 'keyboard', android: 'keyboard', web: 'keyboard' },
   linternaOn: { ios: 'flashlight.on.fill', android: 'flashlight_on', web: 'flashlight_on' },
   linternaOff: { ios: 'flashlight.off.fill', android: 'flashlight_off', web: 'flashlight_off' },

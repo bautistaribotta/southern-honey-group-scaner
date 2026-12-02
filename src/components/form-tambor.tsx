@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/components/boton';
 import { Campo } from '@/components/campo';
-import { Segmentado } from '@/components/tipo-carga';
+import { CampoSelector } from '@/components/campo-selector';
 import { Colors, FontFamily, FontSize, Radius } from '@/constants/theme';
 import { CodigoRepetidoError, type TipoCarga } from '@/db/repositorio';
 import { CALIDADES, calidadDelTipo, type CodigoCalidad } from '@/lib/calidades';
@@ -15,8 +15,9 @@ type Props = {
   /** Tipo de la carga: define que calidades se ofrecen */
   tipo: TipoCarga;
   /**
-   * calidad inicial: la del tambor al editar, o la ultima usada en la carga al
-   * cargar uno nuevo. null o una calidad de otro tipo: ninguna elegida.
+   * calidad inicial: la del tambor al editar. Un tambor nuevo arranca sin
+   * calidad (no se propone ninguna) y no se guarda hasta que se elige una.
+   * null o una calidad de otro tipo: ninguna elegida.
    */
   inicial?: Partial<Omit<DatosTambor, 'calidad'>> & { calidad?: CodigoCalidad | null };
   tituloBoton: string;
@@ -104,17 +105,14 @@ export function FormTambor({ tipo, inicial, tituloBoton, onGuardar, children }: 
         error={intentado || errorGuardado ? errorCodigo : null}
       />
 
-      <View style={styles.grupo}>
-        <Text style={styles.etiqueta}>Calidad</Text>
-        <Segmentado
-          opciones={CALIDADES[tipo].map((opcion) => ({ valor: opcion.codigo, titulo: opcion.titulo }))}
-          valor={calidad}
-          onCambiar={setCalidad}
-          vertical
-          conError={intentado && !!errorCalidad}
-        />
-        {intentado && errorCalidad && <Text style={styles.error}>{errorCalidad}</Text>}
-      </View>
+      <CampoSelector
+        etiqueta="Calidad"
+        opciones={CALIDADES[tipo].map((opcion) => ({ valor: opcion.codigo, titulo: opcion.titulo }))}
+        valor={calidad}
+        onCambiar={setCalidad}
+        placeholder="Elegí la calidad"
+        error={intentado ? errorCalidad : null}
+      />
 
       <View style={styles.fila}>
         <View style={styles.columna}>
@@ -154,19 +152,6 @@ export function FormTambor({ tipo, inicial, tituloBoton, onGuardar, children }: 
 const styles = StyleSheet.create({
   form: {
     gap: 16,
-  },
-  grupo: {
-    gap: 8,
-  },
-  etiqueta: {
-    fontFamily: FontFamily.semibold,
-    fontSize: FontSize.sm,
-    color: c.textBody,
-  },
-  error: {
-    fontFamily: FontFamily.medium,
-    fontSize: FontSize.sm,
-    color: c.danger,
   },
   fila: {
     flexDirection: 'row',
