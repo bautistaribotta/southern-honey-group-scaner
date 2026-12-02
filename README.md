@@ -1,21 +1,41 @@
 # Southern Honey Group - Scaner
 
-App mobile (iOS y Android) para registrar tambores de miel en el campo: se escanea el código de barras del tambor, se cargan nombre, apellido, kilos y tara, y se calcula el contenido neto. Funciona sin conexión y sincroniza con el sistema web de Southern Honey Group cuando hay internet.
+App mobile (iOS y Android) para registrar tambores de miel y cera en el campo. Funciona sin conexión: todo se guarda en el teléfono.
+
+## Qué hace
+
+1. La primera vez pide el nombre de quien carga, que queda registrado en cada carga.
+2. Se crea una **carga** con fecha, cliente y tipo (miel o cera).
+3. Se **escanea** el código de barras de cada tambor con la cámara y se cargan el peso bruto y la tara; la app calcula el neto.
+4. En el detalle de la carga se ven los tambores con sus totales, y se pueden editar o eliminar tanto los tambores como la carga.
+5. La carga se **exporta a CSV** para importarla en el sistema web de Southern Honey Group (formato más abajo).
+
+La sincronización automática con el sistema web todavía no está implementada.
 
 ## Stack
 
 - [Expo](https://expo.dev) SDK 58 con Expo Router
 - `expo-camera` para escanear códigos de barras
 - `expo-sqlite` para guardar los registros en el teléfono
-- `@react-native-community/netinfo` para detectar conexión y sincronizar
+- `@react-native-community/netinfo` para detectar la conexión (pensado para la sincronización futura)
 - Design system portado de la app web (colores `oklch`, Plus Jakarta Sans)
 
-## Desarrollo
+## Instalación y prueba
+
+Requisitos: [Node.js](https://nodejs.org) LTS y Git. Para probar en el teléfono, la app [Expo Go](https://expo.dev/go) (iOS o Android).
 
 ```bash
+git clone git@github.com:bautistaribotta/southern-honey-group-scaner.git
+cd southern-honey-group-scaner
 npm install
 npx expo start
 ```
+
+Con el servidor levantado:
+
+- **En el teléfono:** abrir Expo Go y escanear el QR que muestra la terminal (en iPhone, con la cámara). El teléfono y la computadora tienen que estar en la misma red Wi-Fi; si no se conectan, usar `npx expo start --tunnel`.
+- **En el navegador:** apretar `w` en la terminal (o correr `npx expo start --web`). Sirve para revisar pantallas, pero el escáner necesita la cámara del teléfono.
+- **En emulador:** apretar `a` para Android (con Android Studio instalado) o `i` para el simulador de iOS (solo en Mac).
 
 Chequeos antes de commitear:
 
