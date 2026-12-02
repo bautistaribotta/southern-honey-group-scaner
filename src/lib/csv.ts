@@ -2,10 +2,11 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import type { Carga, Tambor } from '@/db/repositorio';
+import { calidadDelTipo } from '@/lib/calidades';
 import { netoDe } from '@/lib/kilos';
 
 /*
- * Formato del CSV (version 2). Si se cambia, hay que actualizar tambien la
+ * Formato del CSV (version 3). Si se cambia, hay que actualizar tambien la
  * importacion del sistema web y la seccion "Formato del CSV" del README.
  *
  * - Codificacion UTF-8 con BOM, para que Excel muestre bien las tildes.
@@ -16,8 +17,13 @@ import { netoDe } from '@/lib/kilos';
  * - fecha en AAAA-MM-DD; kilos sin separador de miles, hasta 2 decimales.
  * - id_carga identifica la carga en cualquier telefono (UUID v4 generado al
  *   crearla). El sistema web lo usa para avisar si un CSV ya fue importado.
+ * - calidad lleva el codigo de src/lib/calidades.ts (no el texto a mostrar) y
+ *   tiene que corresponder al tipo de la carga. El sistema web la usa para
+ *   saber a que articulo sumar los kilos.
  *
  * Version 2: se agrego la columna id_carga al principio.
+ * Version 3: se agrego la columna calidad despues de codigo. El sistema web
+ * rechaza los CSV sin esa columna.
  */
 export const COLUMNAS_CSV = [
   'id_carga',
@@ -26,6 +32,7 @@ export const COLUMNAS_CSV = [
   'cliente',
   'tipo',
   'codigo',
+  'calidad',
   'peso_bruto_kg',
   'tara_kg',
   'peso_neto_kg',
@@ -42,7 +49,21 @@ function kilos(valor: number) {
   return String(valor).replace('.', ',');
 }
 
+/**
+ * Tambores que no se pueden exportar porque no tienen una calidad valida para
+ * el tipo de la carga (cargados antes de la version 3, o despues de cambiar el tipo).
+ */
+export function tamboresSinCalidad(carga: Pick<Carga, 'tipo'>, tambores: Tambor[]) {
+  return tambores.filter((tambor) => !calidadDelTipo(carga.tipo, tambor.calidad));
+}
+
 export function generarCsv(carga: Carga, tambores: Tambor[]) {
+  // La pantalla ya lo impide; esto evita mandar al sistema web un CSV que rechazaria
+  const faltantes = tamboresSinCalidad(carga, tambores);
+  if (faltantes.length > 0) {
+    throw new Error(`Falta la calidad del tambor ${faltantes[0].codigo}.`);
+  }
+
   const filas = tambores.map((tambor) =>
     [
       carga.id,
@@ -51,6 +72,7 @@ export function generarCsv(carga: Carga, tambores: Tambor[]) {
       carga.cliente,
       carga.tipo,
       tambor.codigo,
+      tambor.calidad ?? '',
       kilos(tambor.bruto),
       kilos(tambor.tara),
       kilos(netoDe(tambor.bruto, tambor.tara)),

@@ -17,13 +17,20 @@ import {
   type CargaResumen,
   type Tambor,
 } from '@/db/repositorio';
-import { compartirCarga } from '@/lib/csv';
+import { CALIDADES, tituloCalidad } from '@/lib/calidades';
+import { compartirCarga, tamboresSinCalidad } from '@/lib/csv';
 import { formatearFecha, formatearFechaHora } from '@/lib/fechas';
 import { formatearKilos, netoDe } from '@/lib/kilos';
 
 const c = Colors.light;
 
-/** Detalle de una carga: datos basicos y tabla de tambores (codigo, bruto, tara, neto). */
+/** Cuantos codigos se nombran en el aviso de calidades faltantes antes de resumir. */
+const MAX_CODIGOS_AVISO = 5;
+
+/**
+ * Detalle de una carga: datos basicos, tabla de tambores (codigo y calidad,
+ * bruto, tara, neto) y, si hay mas de una calidad, el neto de cada una.
+ */
 export default function DetalleCarga() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useSQLiteContext();
@@ -41,8 +48,30 @@ export default function DetalleCarga() {
     }, [db, id])
   );
 
+  function abrirTambor(tamborId: string) {
+    router.push({ pathname: '/carga/[id]/tambor/[tamborId]', params: { id, tamborId } });
+  }
+
   async function exportar() {
     if (!carga) return;
+
+    // El sistema web rechaza los tambores sin calidad: se completan antes
+    const faltantes = tamboresSinCalidad(carga, tambores);
+    if (faltantes.length > 0) {
+      const codigos = faltantes.slice(0, MAX_CODIGOS_AVISO).map((tambor) => tambor.codigo);
+      const resto = faltantes.length - codigos.length;
+      const lista = codigos.join(', ') + (resto > 0 ? ` y ${resto} más` : '');
+      Alert.alert(
+        'Faltan calidades',
+        `Para exportar, todos los tambores tienen que tener calidad. Falta en: ${lista}.`,
+        [
+          { text: 'Ahora no', style: 'cancel' },
+          { text: 'Completar', onPress: () => abrirTambor(faltantes[0].id) },
+        ]
+      );
+      return;
+    }
+
     setExportando(true);
     try {
       await compartirCarga(carga, tambores);
@@ -56,6 +85,8 @@ export default function DetalleCarga() {
   }
 
   if (!carga) return null;
+
+  const faltantes = tamboresSinCalidad(carga, tambores);
 
   const botonEditar = (
     <Pressable
@@ -88,8 +119,14 @@ export default function DetalleCarga() {
         ListHeaderComponent={
           <>
             <Resumen carga={carga} />
+            {faltantes.length > 0 && (
+              <AvisoFaltantes
+                cantidad={faltantes.length}
+                onCompletar={() => abrirTambor(faltantes[0].id)}
+              />
+            )}
             <View style={[styles.fila, styles.filaEncabezado]}>
-              <Text style={[styles.colCodigo, styles.encabezado]}>Código</Text>
+              <Text style={[styles.colCodigo, styles.encabezado]}>Código y calidad</Text>
               <Text style={[styles.colKilos, styles.encabezado]}>Bruto</Text>
               <Text style={[styles.colKilos, styles.encabezado]}>Tara</Text>
               <Text style={[styles.colKilos, styles.encabezado]}>Neto</Text>
@@ -101,27 +138,35 @@ export default function DetalleCarga() {
             Todavía no hay tambores. Tocá “Escanear” para cargar el primero.
           </Text>
         }
-        ListFooterComponent={tambores.length > 0 ? <Totales carga={carga} /> : undefined}
+        ListFooterComponent={
+          tambores.length > 0 ? (
+            <>
+              <Totales carga={carga} />
+              <SubtotalesCalidad carga={carga} tambores={tambores} />
+            </>
+          ) : undefined
+        }
         renderItem={({ item, index }) => (
           <Pressable
-            onPress={() =>
-              router.push({
-                pathname: '/carga/[id]/tambor/[tamborId]',
-                params: { id: carga.id, tamborId: item.id },
-              })
-            }
+            onPress={() => abrirTambor(item.id)}
             accessibilityHint="Editar o eliminar este tambor"
             style={({ pressed }) => [
               styles.fila,
               index % 2 === 1 && styles.filaAlterna,
               pressed && styles.filaPresionada,
             ]}>
-            <Text
-              style={[styles.colCodigo, styles.codigo]}
-              numberOfLines={1}
-              ellipsizeMode="middle">
-              {item.codigo}
-            </Text>
+            <View style={styles.colCodigo}>
+              <Text style={styles.codigo} numberOfLines={1} ellipsizeMode="middle">
+                {item.codigo}
+              </Text>
+              {faltantes.includes(item) ? (
+                <Text style={[styles.calidad, styles.calidadFaltante]}>Falta la calidad</Text>
+              ) : (
+                <Text style={styles.calidad} numberOfLines={1}>
+                  {tituloCalidad(item.calidad ?? '')}
+                </Text>
+              )}
+            </View>
             <Text style={[styles.colKilos, styles.kilos]}>{formatearKilos(item.bruto)}</Text>
             <Text style={[styles.colKilos, styles.kilos]}>{formatearKilos(item.tara)}</Text>
             <Text style={[styles.colKilos, styles.kilos, styles.kilosNeto]}>
@@ -172,6 +217,63 @@ function Resumen({ carga }: { carga: CargaResumen }) {
           ? `Exportada el ${formatearFechaHora(carga.exportada_en)}`
           : 'Sin exportar, o con cambios desde la última exportación'}
       </Text>
+    </View>
+  );
+}
+
+function AvisoFaltantes({ cantidad, onCompletar }: { cantidad: number; onCompletar: () => void }) {
+  return (
+    <Pressable
+      onPress={onCompletar}
+      accessibilityRole="button"
+      accessibilityHint="Abre el primer tambor sin calidad"
+      style={({ pressed }) => [styles.aviso, pressed && styles.avisoPresionado]}>
+      <Text style={styles.avisoTitulo}>
+        {cantidad === 1 ? '1 tambor sin calidad' : `${cantidad} tambores sin calidad`}
+      </Text>
+      <Text style={styles.avisoTexto}>
+        Hay que elegirla antes de exportar. Tocá acá para completar el primero.
+      </Text>
+    </Pressable>
+  );
+}
+
+const SIN_CALIDAD = 'Sin calidad';
+
+/**
+ * Neto por calidad, en el orden de src/lib/calidades.ts. Solo aparece si la
+ * carga mezcla calidades; los tambores sin calidad van en su propio renglon.
+ */
+function SubtotalesCalidad({ carga, tambores }: { carga: CargaResumen; tambores: Tambor[] }) {
+  const grupos = new Map<string, { titulo: string; cantidad: number; neto: number }>();
+  for (const calidad of CALIDADES[carga.tipo]) {
+    grupos.set(calidad.codigo, { titulo: calidad.titulo, cantidad: 0, neto: 0 });
+  }
+  const sinCalidad = { titulo: SIN_CALIDAD, cantidad: 0, neto: 0 };
+  for (const tambor of tambores) {
+    const grupo = grupos.get(tambor.calidad ?? '') ?? sinCalidad;
+    grupo.cantidad += 1;
+    grupo.neto += netoDe(tambor.bruto, tambor.tara);
+  }
+
+  const conCalidad = [...grupos.values()].filter((grupo) => grupo.cantidad > 0);
+  if (conCalidad.length < 2) return null;
+  const filas = sinCalidad.cantidad > 0 ? [...conCalidad, sinCalidad] : conCalidad;
+
+  return (
+    <View style={styles.subtotales}>
+      <Text style={styles.subtotalesTitulo}>Neto por calidad</Text>
+      {filas.map((grupo) => (
+        <View key={grupo.titulo} style={styles.subtotal}>
+          <View style={styles.subtotalTexto}>
+            <Text style={styles.subtotalCalidad}>{grupo.titulo}</Text>
+            <Text style={styles.subtotalCantidad}>
+              {grupo.cantidad === 1 ? '1 tambor' : `${grupo.cantidad} tambores`}
+            </Text>
+          </View>
+          <Text style={styles.subtotalNeto}>{formatearKilos(grupo.neto)} kg</Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -320,6 +422,81 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.semibold,
     fontSize: FontSize.sm,
     color: c.textStrong,
+    fontVariant: ['tabular-nums'],
+  },
+  calidad: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.xs,
+    color: c.textMuted,
+  },
+  calidadFaltante: {
+    fontFamily: FontFamily.semibold,
+    color: c.danger,
+  },
+  aviso: {
+    gap: 4,
+    padding: 14,
+    marginBottom: 16,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: c.danger,
+    backgroundColor: c.dangerSurface,
+  },
+  avisoPresionado: {
+    opacity: 0.8,
+  },
+  avisoTitulo: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.base,
+    color: c.danger,
+  },
+  avisoTexto: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.sm,
+    lineHeight: 20,
+    color: c.textBody,
+  },
+  subtotales: {
+    gap: 2,
+    marginTop: 16,
+    padding: 12,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: c.borderSubtle,
+    backgroundColor: c.surfaceCard,
+  },
+  subtotalesTitulo: {
+    marginBottom: 6,
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.xs,
+    color: c.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  subtotal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 44,
+  },
+  subtotalTexto: {
+    flex: 1,
+  },
+  subtotalCalidad: {
+    fontFamily: FontFamily.semibold,
+    fontSize: FontSize.sm,
+    color: c.textStrong,
+  },
+  subtotalCantidad: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.xs,
+    color: c.textMuted,
+  },
+  subtotalNeto: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.base,
+    color: c.success,
     fontVariant: ['tabular-nums'],
   },
   kilos: {

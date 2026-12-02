@@ -16,10 +16,18 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Boton } from '@/components/boton';
-import { FormTambor } from '@/components/form-tambor';
+import { FormTambor, type DatosTambor } from '@/components/form-tambor';
 import { Icono, type NombreIcono } from '@/components/icono';
 import { Colors, FontFamily, FontSize, Paleta, Radius } from '@/constants/theme';
-import { agregarTambor, codigoYaCargado, obtenerCarga, type CargaResumen } from '@/db/repositorio';
+import {
+  agregarTambor,
+  codigoYaCargado,
+  obtenerCarga,
+  ultimaCalidad,
+  type CargaResumen,
+  type TipoCarga,
+} from '@/db/repositorio';
+import type { CodigoCalidad } from '@/lib/calidades';
 
 const c = Colors.light;
 
@@ -57,6 +65,8 @@ export default function Escanear() {
   const [codigo, setCodigo] = useState<string | null>(null);
   const [linterna, setLinterna] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  // Se propone en el tambor siguiente; null en el primero: hay que elegirla
+  const [calidadPropuesta, setCalidadPropuesta] = useState<CodigoCalidad | null>(null);
 
   // La camara dispara el evento varias veces por segundo: este candado evita procesar el mismo codigo dos veces
   const procesando = useRef(false);
@@ -64,9 +74,10 @@ export default function Escanear() {
   const temporizadorAviso = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    obtenerCarga(db, id).then((datos) => {
+    Promise.all([obtenerCarga(db, id), ultimaCalidad(db, id)]).then(([datos, calidad]) => {
       setCarga(datos);
       setCantidad(datos?.cantidad ?? 0);
+      setCalidadPropuesta(calidad);
     });
   }, [db, id]);
 
@@ -104,8 +115,9 @@ export default function Escanear() {
     }
   }
 
-  async function guardar(datos: { codigo: string; bruto: number; tara: number }) {
+  async function guardar(datos: DatosTambor) {
     await agregarTambor(db, { cargaId: id, ...datos });
+    setCalidadPropuesta(datos.calidad);
     // La camara sigue apuntando al tambor recien guardado: se ignora hasta leer otro
     ultimoRepetido.current = datos.codigo;
     setCantidad((anterior) => anterior + 1);
@@ -140,6 +152,8 @@ export default function Escanear() {
         {codigo !== null && (
           <PanelTambor
             codigo={codigo}
+            tipo={carga?.tipo}
+            calidad={calidadPropuesta}
             inferior={insets.bottom}
             onGuardar={guardar}
             onCancelar={() => setCodigo(null)}
@@ -216,6 +230,8 @@ export default function Escanear() {
       {codigo !== null && (
         <PanelTambor
           codigo={codigo}
+          tipo={carga?.tipo}
+          calidad={calidadPropuesta}
           inferior={insets.bottom}
           onGuardar={guardar}
           onCancelar={() => setCodigo(null)}
@@ -231,13 +247,17 @@ function BotonFinalizar() {
 
 type PanelProps = {
   codigo: string;
+  /** undefined mientras se lee la carga de la base */
+  tipo: TipoCarga | undefined;
+  calidad: CodigoCalidad | null;
   inferior: number;
-  onGuardar: (datos: { codigo: string; bruto: number; tara: number }) => Promise<void>;
+  onGuardar: (datos: DatosTambor) => Promise<void>;
   onCancelar: () => void;
 };
 
 /** Panel inferior con el formulario del tambor recien escaneado. */
-function PanelTambor({ codigo, inferior, onGuardar, onCancelar }: PanelProps) {
+function PanelTambor({ codigo, tipo, calidad, inferior, onGuardar, onCancelar }: PanelProps) {
+  if (!tipo) return null;
   return (
     <View style={styles.velo}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -248,7 +268,8 @@ function PanelTambor({ codigo, inferior, onGuardar, onCancelar }: PanelProps) {
           <View style={styles.agarre} />
           <FormTambor
             key={codigo}
-            inicial={codigo ? { codigo } : undefined}
+            tipo={tipo}
+            inicial={{ codigo: codigo || undefined, calidad }}
             tituloBoton="Guardar y seguir escaneando"
             onGuardar={onGuardar}>
             <Boton titulo="Cancelar" variante="secundario" onPress={onCancelar} />

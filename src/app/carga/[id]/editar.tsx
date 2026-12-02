@@ -4,8 +4,14 @@ import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 
 import { Boton } from '@/components/boton';
-import { FormCarga } from '@/components/form-carga';
-import { actualizarCarga, eliminarCarga, obtenerCarga, type CargaResumen } from '@/db/repositorio';
+import { FormCarga, type DatosCarga } from '@/components/form-carga';
+import {
+  actualizarCarga,
+  contarTamboresConCalidad,
+  eliminarCarga,
+  obtenerCarga,
+  type CargaResumen,
+} from '@/db/repositorio';
 
 /** Editar fecha, cliente y tipo de una carga, o eliminarla con sus tambores. */
 export default function EditarCarga() {
@@ -18,6 +24,44 @@ export default function EditarCarga() {
   }, [db, id]);
 
   if (!carga) return null;
+
+  async function guardar(datos: DatosCarga) {
+    if (!carga) return;
+    const conCalidad = datos.tipo !== carga.tipo ? await contarTamboresConCalidad(db, carga.id) : 0;
+    if (conCalidad === 0) {
+      await actualizarCarga(db, carga.id, datos);
+      router.back();
+      return;
+    }
+
+    /*
+     * Las calidades son de miel o de cera: al cambiar el tipo dejan de valer y
+     * se borran. Se confirma antes, y hasta volver a elegirlas no se puede exportar.
+     */
+    const tambores = conCalidad === 1 ? '1 tambor' : `${conCalidad} tambores`;
+    await new Promise<void>((listo) => {
+      Alert.alert(
+        'Cambiar el tipo de la carga',
+        `Las calidades de ${carga.tipo} no sirven para ${datos.tipo}: se van a borrar las de ${tambores} y vas a tener que elegirlas de nuevo antes de exportar.`,
+        [
+          { text: 'Cancelar', style: 'cancel', onPress: () => listo() },
+          {
+            text: 'Cambiar y borrar',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await actualizarCarga(db, carga.id, datos);
+                router.back();
+              } finally {
+                listo();
+              }
+            },
+          },
+        ],
+        { onDismiss: () => listo() }
+      );
+    });
+  }
 
   function confirmarEliminar() {
     if (!carga) return;
@@ -47,10 +91,7 @@ export default function EditarCarga() {
       <FormCarga
         inicial={carga}
         tituloBoton="Guardar cambios"
-        onGuardar={async (datos) => {
-          await actualizarCarga(db, carga.id, datos);
-          router.back();
-        }}>
+        onGuardar={guardar}>
         <Boton
           titulo="Eliminar carga"
           icono="eliminar"

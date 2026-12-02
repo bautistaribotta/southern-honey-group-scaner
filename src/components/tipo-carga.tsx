@@ -28,19 +28,33 @@ export function PildoraTipo({ tipo }: { tipo: TipoCarga }) {
   );
 }
 
-type Opcion<T extends string> = { valor: T; titulo: string };
+export type Opcion<T extends string> = { valor: T; titulo: string };
 
 type SegmentadoProps<T extends string> = {
   opciones: Opcion<T>[];
-  valor: T;
+  /** null: ninguna opcion elegida todavia */
+  valor: T | null;
   onCambiar: (valor: T) => void;
   compacto?: boolean;
+  /** Opciones apiladas, para textos largos que no entran en una fila */
+  vertical?: boolean;
+  /** Borde de error alrededor del grupo (por ejemplo, si falta elegir) */
+  conError?: boolean;
 };
 
 /** Control segmentado generico: una sola opcion elegida a la vez. */
-function Segmentado<T extends string>({ opciones, valor, onCambiar, compacto }: SegmentadoProps<T>) {
+export function Segmentado<T extends string>({
+  opciones,
+  valor,
+  onCambiar,
+  compacto,
+  vertical,
+  conError,
+}: SegmentadoProps<T>) {
   return (
-    <View style={styles.selector} accessibilityRole="radiogroup">
+    <View
+      style={[styles.selector, vertical && styles.selectorVertical, conError && styles.selectorError]}
+      accessibilityRole="radiogroup">
       {opciones.map((opcion) => {
         const activo = opcion.valor === valor;
         return (
@@ -49,7 +63,12 @@ function Segmentado<T extends string>({ opciones, valor, onCambiar, compacto }: 
             onPress={() => onCambiar(opcion.valor)}
             accessibilityRole="radio"
             accessibilityState={{ checked: activo }}
-            style={[styles.opcion, compacto && styles.opcionCompacta, activo && styles.opcionActiva]}>
+            style={[
+              styles.opcion,
+              compacto && styles.opcionCompacta,
+              vertical && styles.opcionVertical,
+              activo && styles.opcionActiva,
+            ]}>
             <Text style={[styles.opcionTexto, activo && styles.opcionTextoActivo]}>
               {opcion.titulo}
             </Text>
@@ -113,6 +132,13 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     backgroundColor: c.surfaceSunken,
   },
+  selectorVertical: {
+    flexDirection: 'column',
+  },
+  selectorError: {
+    borderWidth: 1,
+    borderColor: c.danger,
+  },
   opcion: {
     flex: 1,
     minHeight: 48,
@@ -122,6 +148,10 @@ const styles = StyleSheet.create({
   },
   opcionCompacta: {
     minHeight: 40,
+  },
+  opcionVertical: {
+    flex: 0,
+    minHeight: 52,
   },
   opcionActiva: {
     backgroundColor: c.surfaceCard,

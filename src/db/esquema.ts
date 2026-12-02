@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const VERSION_ACTUAL = 2;
+const VERSION_ACTUAL = 3;
 
 /**
  * Crea o actualiza las tablas usando PRAGMA user_version como numero de
@@ -54,6 +54,13 @@ export async function migrarBase(db: SQLiteDatabase) {
     // se modifico despues de exportarla.
     await db.execAsync('ALTER TABLE cargas ADD COLUMN exportada_en TEXT;');
     version = 2;
+  }
+
+  if (version === 2) {
+    // Calidad de cada tambor (codigos de src/lib/calidades.ts). NULL en los
+    // tambores cargados antes de esta version: hay que completarla para exportar.
+    await db.execAsync('ALTER TABLE tambores ADD COLUMN calidad TEXT;');
+    version = 3;
   }
 
   await db.execAsync(`PRAGMA user_version = ${VERSION_ACTUAL}`);

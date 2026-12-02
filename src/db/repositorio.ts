@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import type { CodigoCalidad } from '@/lib/calidades';
 import { netoDe } from '@/lib/kilos';
 
 export type TipoCarga = 'miel' | 'cera';
@@ -26,6 +27,8 @@ export type Tambor = {
   id: string;
   carga_id: string;
   codigo: string;
+  /** null en los tambores cargados antes de la version 3: hay que completarla para exportar. */
+  calidad: CodigoCalidad | null;
   bruto: number;
   tara: number;
   creado_en: string;
@@ -93,20 +96,41 @@ export async function crearCarga(
   return id;
 }
 
-/** Cambia fecha, cliente y tipo. El usuario queda el de quien creo la carga. */
+/**
+ * Cambia fecha, cliente y tipo. El usuario queda el de quien creo la carga.
+ * Si cambia el tipo, las calidades de los tambores dejan de valer (son de miel o
+ * de cera) y se borran: hay que volver a elegirlas antes de exportar.
+ */
 export async function actualizarCarga(
   db: SQLiteDatabase,
   id: string,
   datos: Pick<Carga, 'fecha' | 'cliente' | 'tipo'>
 ) {
-  await db.runAsync(
-    'UPDATE cargas SET fecha = ?, cliente = ?, tipo = ? WHERE id = ?',
-    datos.fecha,
-    datos.cliente,
-    datos.tipo,
-    id
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      'UPDATE tambores SET calidad = NULL WHERE carga_id = ? AND (SELECT tipo FROM cargas WHERE id = ?) != ?',
+      id,
+      id,
+      datos.tipo
+    );
+    await db.runAsync(
+      'UPDATE cargas SET fecha = ?, cliente = ?, tipo = ? WHERE id = ?',
+      datos.fecha,
+      datos.cliente,
+      datos.tipo,
+      id
+    );
+    await desmarcarExportada(db, id);
+  });
+}
+
+/** Cuantos tambores de la carga ya tienen calidad (para avisar antes de cambiar el tipo). */
+export async function contarTamboresConCalidad(db: SQLiteDatabase, cargaId: string) {
+  const fila = await db.getFirstAsync<{ cantidad: number }>(
+    'SELECT COUNT(*) AS cantidad FROM tambores WHERE carga_id = ? AND calidad IS NOT NULL',
+    cargaId
   );
-  await desmarcarExportada(db, id);
+  return fila?.cantidad ?? 0;
 }
 
 /** Registra que la carga se acaba de exportar a CSV. */
@@ -162,6 +186,18 @@ async function codigoOcupado(
   return fila !== null;
 }
 
+/**
+ * Calidad del ultimo tambor cargado en la carga, para proponerla en el
+ * siguiente. null si todavia no hay tambores con calidad.
+ */
+export async function ultimaCalidad(db: SQLiteDatabase, cargaId: string) {
+  const fila = await db.getFirstAsync<{ calidad: CodigoCalidad }>(
+    'SELECT calidad FROM tambores WHERE carga_id = ? AND calidad IS NOT NULL ORDER BY creado_en DESC LIMIT 1',
+    cargaId
+  );
+  return fila?.calidad ?? null;
+}
+
 /** Si el codigo ya fue cargado en la carga (para avisar al escanear). */
 export function codigoYaCargado(db: SQLiteDatabase, cargaId: string, codigo: string) {
   return codigoOcupado(db, cargaId, codigo);
@@ -169,16 +205,17 @@ export function codigoYaCargado(db: SQLiteDatabase, cargaId: string, codigo: str
 
 export async function agregarTambor(
   db: SQLiteDatabase,
-  datos: { cargaId: string; codigo: string; bruto: number; tara: number }
+  datos: { cargaId: string; codigo: string; calidad: CodigoCalidad; bruto: number; tara: number }
 ) {
   if (await codigoOcupado(db, datos.cargaId, datos.codigo)) {
     throw new CodigoRepetidoError(datos.codigo);
   }
   await db.runAsync(
-    'INSERT INTO tambores (id, carga_id, codigo, bruto, tara, creado_en) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO tambores (id, carga_id, codigo, calidad, bruto, tara, creado_en) VALUES (?, ?, ?, ?, ?, ?, ?)',
     randomUUID(),
     datos.cargaId,
     datos.codigo,
+    datos.calidad,
     datos.bruto,
     datos.tara,
     ahora()
@@ -188,14 +225,15 @@ export async function agregarTambor(
 
 export async function actualizarTambor(
   db: SQLiteDatabase,
-  tambor: Pick<Tambor, 'id' | 'carga_id' | 'codigo' | 'bruto' | 'tara'>
+  tambor: Pick<Tambor, 'id' | 'carga_id' | 'codigo' | 'bruto' | 'tara'> & { calidad: CodigoCalidad }
 ) {
   if (await codigoOcupado(db, tambor.carga_id, tambor.codigo, tambor.id)) {
     throw new CodigoRepetidoError(tambor.codigo);
   }
   await db.runAsync(
-    'UPDATE tambores SET codigo = ?, bruto = ?, tara = ? WHERE id = ?',
+    'UPDATE tambores SET codigo = ?, calidad = ?, bruto = ?, tara = ? WHERE id = ?',
     tambor.codigo,
+    tambor.calidad,
     tambor.bruto,
     tambor.tara,
     tambor.id

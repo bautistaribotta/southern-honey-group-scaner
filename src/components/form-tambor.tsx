@@ -3,14 +3,22 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/components/boton';
 import { Campo } from '@/components/campo';
+import { Segmentado } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius } from '@/constants/theme';
-import { CodigoRepetidoError } from '@/db/repositorio';
+import { CodigoRepetidoError, type TipoCarga } from '@/db/repositorio';
+import { CALIDADES, calidadDelTipo, type CodigoCalidad } from '@/lib/calidades';
 import { formatearKilos, kilosParaCampo, netoDe, parsearKilos } from '@/lib/kilos';
 
-export type DatosTambor = { codigo: string; bruto: number; tara: number };
+export type DatosTambor = { codigo: string; calidad: CodigoCalidad; bruto: number; tara: number };
 
 type Props = {
-  inicial?: Partial<DatosTambor>;
+  /** Tipo de la carga: define que calidades se ofrecen */
+  tipo: TipoCarga;
+  /**
+   * calidad inicial: la del tambor al editar, o la ultima usada en la carga al
+   * cargar uno nuevo. null o una calidad de otro tipo: ninguna elegida.
+   */
+  inicial?: Partial<Omit<DatosTambor, 'calidad'>> & { calidad?: CodigoCalidad | null };
   tituloBoton: string;
   onGuardar: (datos: DatosTambor) => Promise<void>;
   /** Acciones extra debajo del boton principal (cancelar, eliminar, etc.) */
@@ -20,11 +28,16 @@ type Props = {
 const c = Colors.light;
 
 /**
- * Formulario de un tambor: codigo, peso bruto y tara (los dos a mano, cada
- * tambor tiene su propia tara) y el neto calculado en vivo.
+ * Formulario de un tambor: codigo, calidad (segun el tipo de la carga), peso
+ * bruto y tara (los dos a mano, cada tambor tiene su propia tara) y el neto
+ * calculado en vivo.
  */
-export function FormTambor({ inicial, tituloBoton, onGuardar, children }: Props) {
+export function FormTambor({ tipo, inicial, tituloBoton, onGuardar, children }: Props) {
   const [codigo, setCodigo] = useState(inicial?.codigo ?? '');
+  const [calidad, setCalidad] = useState<CodigoCalidad | null>(() => {
+    const propuesta = inicial?.calidad ?? null;
+    return calidadDelTipo(tipo, propuesta) ? propuesta : null;
+  });
   const [bruto, setBruto] = useState(
     inicial?.bruto !== undefined ? kilosParaCampo(inicial.bruto) : ''
   );
@@ -38,6 +51,7 @@ export function FormTambor({ inicial, tituloBoton, onGuardar, children }: Props)
   const taraNumero = parsearKilos(tara);
 
   const errorCodigo = !codigoLimpio ? 'Escaneá o escribí el código del tambor.' : errorGuardado;
+  const errorCalidad = calidad === null ? 'Elegí la calidad del tambor.' : null;
   const errorBruto =
     brutoNumero === null
       ? 'Ingresá el peso bruto en kilos.'
@@ -51,7 +65,7 @@ export function FormTambor({ inicial, tituloBoton, onGuardar, children }: Props)
         ? 'La tara tiene que ser menor que el peso bruto.'
         : null;
 
-  const valido = !errorCodigo && !errorBruto && !errorTara;
+  const valido = !errorCodigo && !errorCalidad && !errorBruto && !errorTara;
   const neto =
     brutoNumero !== null && taraNumero !== null && !errorTara
       ? netoDe(brutoNumero, taraNumero)
@@ -59,10 +73,10 @@ export function FormTambor({ inicial, tituloBoton, onGuardar, children }: Props)
 
   async function guardar() {
     setIntentado(true);
-    if (!valido || brutoNumero === null || taraNumero === null) return;
+    if (!valido || calidad === null || brutoNumero === null || taraNumero === null) return;
     setGuardando(true);
     try {
-      await onGuardar({ codigo: codigoLimpio, bruto: brutoNumero, tara: taraNumero });
+      await onGuardar({ codigo: codigoLimpio, calidad, bruto: brutoNumero, tara: taraNumero });
     } catch (error) {
       if (error instanceof CodigoRepetidoError) {
         setErrorGuardado(error.message);
@@ -89,6 +103,18 @@ export function FormTambor({ inicial, tituloBoton, onGuardar, children }: Props)
         autoFocus={!inicial?.codigo}
         error={intentado || errorGuardado ? errorCodigo : null}
       />
+
+      <View style={styles.grupo}>
+        <Text style={styles.etiqueta}>Calidad</Text>
+        <Segmentado
+          opciones={CALIDADES[tipo].map((opcion) => ({ valor: opcion.codigo, titulo: opcion.titulo }))}
+          valor={calidad}
+          onCambiar={setCalidad}
+          vertical
+          conError={intentado && !!errorCalidad}
+        />
+        {intentado && errorCalidad && <Text style={styles.error}>{errorCalidad}</Text>}
+      </View>
 
       <View style={styles.fila}>
         <View style={styles.columna}>
@@ -128,6 +154,19 @@ export function FormTambor({ inicial, tituloBoton, onGuardar, children }: Props)
 const styles = StyleSheet.create({
   form: {
     gap: 16,
+  },
+  grupo: {
+    gap: 8,
+  },
+  etiqueta: {
+    fontFamily: FontFamily.semibold,
+    fontSize: FontSize.sm,
+    color: c.textBody,
+  },
+  error: {
+    fontFamily: FontFamily.medium,
+    fontSize: FontSize.sm,
+    color: c.danger,
   },
   fila: {
     flexDirection: 'row',

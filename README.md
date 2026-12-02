@@ -47,7 +47,7 @@ npx expo-doctor
 
 ## Formato del CSV
 
-Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>_<id corto>.csv` (versión 2 del formato, definido en `src/lib/csv.ts`). Si cambia, hay que actualizar también la importación del sistema web.
+Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>_<id corto>.csv` (versión 3 del formato, definido en `src/lib/csv.ts`). Si cambia, hay que actualizar también la importación del sistema web.
 
 Cada carga tiene un identificador único (`id_carga`, un UUID v4 generado en el teléfono al crearla) que va en todas sus filas. El sistema web lo usa para avisar si se intenta importar una carga que ya fue importada. La misma carga puede volver a exportarse con cambios (por ejemplo, un tambor agregado después) y llega con el mismo `id_carga`.
 
@@ -66,14 +66,32 @@ En la app, una carga exportada muestra la marca "Exportada" en el listado. Si de
 | `cliente` | Cliente, texto libre | `Apicola Los Robles` |
 | `tipo` | `miel` o `cera` | `cera` |
 | `codigo` | Código de barras del tambor | `7790001234567` |
+| `calidad` | Código de la calidad del tambor (ver tabla de abajo) | `menor_34mm` |
 | `peso_bruto_kg` | Peso bruto en kilos | `312,5` |
 | `tara_kg` | Tara en kilos | `22,8` |
 | `peso_neto_kg` | Bruto menos tara | `289,7` |
 
 ```
-id_carga;usuario;fecha;cliente;tipo;codigo;peso_bruto_kg;tara_kg;peso_neto_kg
-3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34;Juan Perez;2026-12-01;Apicola Los Robles;cera;7790001234567;312,5;22,8;289,7
+id_carga;usuario;fecha;cliente;tipo;codigo;calidad;peso_bruto_kg;tara_kg;peso_neto_kg
+3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34;Juan Perez;2026-12-01;Apicola Los Robles;miel;7790001234567;menor_34mm;312,5;22,8;289,7
 ```
+
+### Calidades
+
+Cada tambor tiene una calidad, que depende del tipo de la carga. Todos los tambores de una carga son del mismo tipo, pero pueden tener calidades distintas. En el CSV va el código, no el texto: el sistema web lo usa para saber a qué artículo sumar los kilos netos, y rechaza los CSV sin la columna `calidad` o con una calidad que no corresponde al tipo de la carga. Los códigos están definidos en `src/lib/calidades.ts` y no se pueden cambiar sin cambiar también la importación del sistema web.
+
+| Tipo | Código en el CSV | Texto en la app |
+|---|---|---|
+| miel | `menor_34mm` | Miel menor a 34 mm |
+| miel | `menor_50mm` | Miel menor a 50 mm |
+| miel | `mayor_50mm` | Miel mayor a 50 mm |
+| cera | `operculo` | Cera Opérculo |
+| cera | `recupero` | Cera Recupero |
+| cera | `borra_operculo` | Borra de opérculo |
+
+Al cargar un tambor se propone la última calidad usada en esa carga; en el primero hay que elegirla. Una carga no se puede exportar si algún tambor no tiene calidad (por ejemplo, los cargados antes de la versión 3, o todos los de una carga a la que se le cambió el tipo, porque sus calidades dejan de valer y se borran): la app avisa cuáles faltan y lleva a completarlos.
+
+Versiones anteriores: la 2 agregó `id_carga`; la 3 agregó `calidad`.
 
 ## Distribución
 
