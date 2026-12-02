@@ -1,5 +1,5 @@
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/components/boton';
 import { Campo } from '@/components/campo';
@@ -32,7 +32,6 @@ export function FormTambor({ inicial, tituloBoton, onGuardar, children }: Props)
   const [intentado, setIntentado] = useState(false);
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const refTara = useRef<ComponentRef<typeof TextInput>>(null);
 
   const codigoLimpio = codigo.trim();
   const brutoNumero = parsearKilos(bruto);
@@ -99,22 +98,17 @@ export function FormTambor({ inicial, tituloBoton, onGuardar, children }: Props)
             onChangeText={setBruto}
             placeholder="0,0"
             keyboardType="decimal-pad"
-            returnKeyType="next"
             autoFocus={!!inicial?.codigo && inicial.bruto === undefined}
-            onSubmitEditing={() => refTara.current?.focus()}
             error={intentado ? errorBruto : null}
           />
         </View>
         <View style={styles.columna}>
           <Campo
-            ref={refTara}
             etiqueta="Tara (kg)"
             value={tara}
             onChangeText={setTara}
             placeholder="0,0"
             keyboardType="decimal-pad"
-            returnKeyType="done"
-            onSubmitEditing={guardar}
             error={intentado ? errorTara : null}
           />
         </View>
