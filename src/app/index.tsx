@@ -56,22 +56,26 @@ export default function Cargas() {
     setFiltroTipo('todas');
   }
 
+  const botonUsuario = (
+    <Link href="/usuario" asChild>
+      <Pressable style={styles.usuario} accessibilityLabel={`Usuario: ${nombre}. Cambiar nombre`}>
+        <Icono nombre="persona" color={c.textMuted} tamanio={18} />
+        <Text style={styles.usuarioTexto} numberOfLines={1}>
+          {nombre}
+        </Text>
+      </Pressable>
+    </Link>
+  );
+
   return (
     <View style={styles.pantalla}>
       <Stack.Screen
         options={{
-          headerRight: () => (
-            <Link href="/usuario" asChild>
-              <Pressable
-                style={styles.usuario}
-                accessibilityLabel={`Usuario: ${nombre}. Cambiar nombre`}>
-                <Icono nombre="persona" color={c.textMuted} tamanio={18} />
-                <Text style={styles.usuarioTexto} numberOfLines={1}>
-                  {nombre}
-                </Text>
-              </Pressable>
-            </Link>
-          ),
+          headerRight: () => botonUsuario,
+          // En iOS 26 los botones del header van sobre una burbuja de vidrio: se oculta
+          unstable_headerRightItems: () => [
+            { type: 'custom', element: botonUsuario, hidesSharedBackground: true },
+          ],
         }}
       />
 

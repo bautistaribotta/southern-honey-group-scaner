@@ -57,22 +57,26 @@ export default function DetalleCarga() {
 
   if (!carga) return null;
 
+  const botonEditar = (
+    <Pressable
+      onPress={() => router.push({ pathname: '/carga/[id]/editar', params: { id: carga.id } })}
+      hitSlop={12}
+      accessibilityRole="button"
+      accessibilityLabel="Editar carga">
+      <Icono nombre="editar" color={c.brandSecondary} tamanio={22} />
+    </Pressable>
+  );
+
   return (
     <View style={styles.pantalla}>
       <Stack.Screen
         options={{
           title: carga.cliente,
-          headerRight: () => (
-            <Pressable
-              onPress={() =>
-                router.push({ pathname: '/carga/[id]/editar', params: { id: carga.id } })
-              }
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Editar carga">
-              <Icono nombre="editar" color={c.brandSecondary} tamanio={22} />
-            </Pressable>
-          ),
+          headerRight: () => botonEditar,
+          // En iOS 26 los botones del header van sobre una burbuja de vidrio: se oculta
+          unstable_headerRightItems: () => [
+            { type: 'custom', element: botonEditar, hidesSharedBackground: true },
+          ],
         }}
       />
 

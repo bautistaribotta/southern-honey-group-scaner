@@ -69,6 +69,11 @@ function Navegacion() {
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
+          // Sin Liquid Glass de iOS 26: header opaco con el color de la app y sin
+          // el difuminado del contenido al hacer scroll por debajo del header
+          headerTransparent: false,
+          headerStyle: { backgroundColor: c.surfaceApp },
+          scrollEdgeEffects: { top: 'hidden', bottom: 'hidden', left: 'hidden', right: 'hidden' },
           headerShadowVisible: false,
           headerTintColor: c.brandSecondary,
           headerTitleStyle: {
