@@ -25,7 +25,8 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'light',
   backgroundColor: SAND_50,
   ios: {
-    icon: './assets/expo.icon',
+    // Icono plano (PNG opaco): sin las capas de vidrio del formato .icon de iOS 26
+    icon: './assets/images/icon.png',
     bundleIdentifier: IDENTIFICADOR,
     supportsTablet: false,
     infoPlist: {
