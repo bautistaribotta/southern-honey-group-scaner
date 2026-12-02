@@ -28,32 +28,70 @@ export function PildoraTipo({ tipo }: { tipo: TipoCarga }) {
   );
 }
 
-type SelectorProps = {
-  valor: TipoCarga;
-  onCambiar: (tipo: TipoCarga) => void;
+type Opcion<T extends string> = { valor: T; titulo: string };
+
+type SegmentadoProps<T extends string> = {
+  opciones: Opcion<T>[];
+  valor: T;
+  onCambiar: (valor: T) => void;
+  compacto?: boolean;
 };
 
-/** Control segmentado Miel / Cera. */
-export function SelectorTipo({ valor, onCambiar }: SelectorProps) {
+/** Control segmentado generico: una sola opcion elegida a la vez. */
+function Segmentado<T extends string>({ opciones, valor, onCambiar, compacto }: SegmentadoProps<T>) {
   return (
     <View style={styles.selector} accessibilityRole="radiogroup">
-      {(Object.keys(ESTILO_TIPO) as TipoCarga[]).map((tipo) => {
-        const activo = tipo === valor;
+      {opciones.map((opcion) => {
+        const activo = opcion.valor === valor;
         return (
           <Pressable
-            key={tipo}
-            onPress={() => onCambiar(tipo)}
+            key={opcion.valor}
+            onPress={() => onCambiar(opcion.valor)}
             accessibilityRole="radio"
             accessibilityState={{ checked: activo }}
-            style={[styles.opcion, activo && styles.opcionActiva]}>
+            style={[styles.opcion, compacto && styles.opcionCompacta, activo && styles.opcionActiva]}>
             <Text style={[styles.opcionTexto, activo && styles.opcionTextoActivo]}>
-              {ESTILO_TIPO[tipo].titulo}
+              {opcion.titulo}
             </Text>
           </Pressable>
         );
       })}
     </View>
   );
+}
+
+const OPCIONES_TIPO = (Object.keys(ESTILO_TIPO) as TipoCarga[]).map((tipo) => ({
+  valor: tipo,
+  titulo: ESTILO_TIPO[tipo].titulo,
+}));
+
+/** Control segmentado Miel / Cera, para elegir el tipo de una carga. */
+export function SelectorTipo({
+  valor,
+  onCambiar,
+}: {
+  valor: TipoCarga;
+  onCambiar: (tipo: TipoCarga) => void;
+}) {
+  return <Segmentado opciones={OPCIONES_TIPO} valor={valor} onCambiar={onCambiar} />;
+}
+
+export type FiltroTipo = TipoCarga | 'todas';
+
+const OPCIONES_FILTRO: Opcion<FiltroTipo>[] = [
+  { valor: 'todas', titulo: 'Todas' },
+  ...OPCIONES_TIPO,
+];
+
+/** Filtro Todas / Miel / Cera del listado de cargas. */
+export function SelectorFiltroTipo({
+  valor,
+  onCambiar,
+}: {
+  valor: FiltroTipo;
+  onCambiar: (filtro: FiltroTipo) => void;
+}) {
+  return <Segmentado opciones={OPCIONES_FILTRO} valor={valor} onCambiar={onCambiar} compacto />;
 }
 
 const styles = StyleSheet.create({
@@ -81,6 +119,9 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  opcionCompacta: {
+    minHeight: 40,
   },
   opcionActiva: {
     backgroundColor: c.surfaceCard,

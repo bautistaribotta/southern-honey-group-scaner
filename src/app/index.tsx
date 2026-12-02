@@ -1,13 +1,13 @@
 import { Link, Stack, router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Boton } from '@/components/boton';
 import { Icono } from '@/components/icono';
 import { PildoraExportada } from '@/components/pildora-exportada';
-import { PildoraTipo } from '@/components/tipo-carga';
+import { PildoraTipo, SelectorFiltroTipo, type FiltroTipo } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius, Shadow } from '@/constants/theme';
 import { useUsuario } from '@/context/usuario';
 import { listarCargas, netoTotal, type CargaResumen } from '@/db/repositorio';
@@ -16,12 +16,23 @@ import { formatearKilos } from '@/lib/kilos';
 
 const c = Colors.light;
 
+/** Minusculas y sin tildes, para que "apicola" encuentre "Apícola". */
+function normalizar(texto: string) {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es')
+    .trim();
+}
+
 /** Pantalla principal: listado de todas las cargas, de la mas nueva a la mas vieja. */
 export default function Cargas() {
   const db = useSQLiteContext();
   const { nombre } = useUsuario();
   const insets = useSafeAreaInsets();
   const [cargas, setCargas] = useState<CargaResumen[] | null>(null);
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todas');
 
   // Se recarga cada vez que se vuelve a esta pantalla (despues de escanear, borrar, etc.)
   useFocusEffect(
@@ -29,6 +40,21 @@ export default function Cargas() {
       listarCargas(db).then(setCargas);
     }, [db])
   );
+
+  // Los dos filtros se combinan: cliente que contiene lo escrito y tipo elegido
+  const textoBuscado = normalizar(busqueda);
+  const filtradas = (cargas ?? []).filter(
+    (carga) =>
+      (filtroTipo === 'todas' || carga.tipo === filtroTipo) &&
+      (!textoBuscado || normalizar(carga.cliente).includes(textoBuscado))
+  );
+  const hayFiltros = textoBuscado !== '' || filtroTipo !== 'todas';
+  const hayCargas = (cargas?.length ?? 0) > 0;
+
+  function limpiarFiltros() {
+    setBusqueda('');
+    setFiltroTipo('todas');
+  }
 
   return (
     <View style={styles.pantalla}>
@@ -50,11 +76,58 @@ export default function Cargas() {
       />
 
       <FlatList
-        data={cargas ?? []}
+        data={filtradas}
         keyExtractor={(carga) => carga.id}
         contentContainerStyle={[styles.lista, { paddingBottom: insets.bottom + 100 }]}
         contentInsetAdjustmentBehavior="automatic"
-        ListEmptyComponent={cargas ? <SinCargas /> : undefined}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        ListHeaderComponent={
+          hayCargas ? (
+            <View style={styles.filtros}>
+              <View style={styles.buscador}>
+                <Icono nombre="buscar" color={c.iconSubtle} tamanio={18} />
+                <TextInput
+                  value={busqueda}
+                  onChangeText={setBusqueda}
+                  placeholder="Buscar cliente"
+                  placeholderTextColor={c.textSubtle}
+                  selectionColor={c.brandActive}
+                  cursorColor={c.brandActive}
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  returnKeyType="search"
+                  clearButtonMode="while-editing"
+                  style={styles.buscadorInput}
+                  accessibilityLabel="Filtrar por cliente"
+                />
+                {busqueda !== '' && (
+                  <Pressable
+                    onPress={() => setBusqueda('')}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel="Borrar búsqueda">
+                    <Icono nombre="cerrar" color={c.iconSubtle} tamanio={16} />
+                  </Pressable>
+                )}
+              </View>
+              <SelectorFiltroTipo valor={filtroTipo} onCambiar={setFiltroTipo} />
+              {hayFiltros && (
+                <Text style={styles.resultado}>
+                  {filtradas.length} de {cargas?.length}{' '}
+                  {cargas?.length === 1 ? 'carga' : 'cargas'}
+                </Text>
+              )}
+            </View>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          !cargas ? undefined : hayCargas ? (
+            <SinResultados onLimpiar={limpiarFiltros} />
+          ) : (
+            <SinCargas />
+          )
+        }
         renderItem={({ item }) => <TarjetaCarga carga={item} />}
       />
 
@@ -90,6 +163,19 @@ function TarjetaCarga({ carga }: { carga: CargaResumen }) {
   );
 }
 
+function SinResultados({ onLimpiar }: { onLimpiar: () => void }) {
+  return (
+    <View style={styles.vacio}>
+      <Icono nombre="buscar" color={c.iconSubtle} tamanio={40} />
+      <Text style={styles.vacioTitulo}>Ninguna carga coincide</Text>
+      <Text style={styles.vacioTexto}>Probá con otro cliente o cambiá el tipo.</Text>
+      <Pressable onPress={onLimpiar} accessibilityRole="button" hitSlop={8}>
+        <Text style={styles.limpiar}>Limpiar filtros</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function SinCargas() {
   return (
     <View style={styles.vacio}>
@@ -110,6 +196,41 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
     flexGrow: 1,
+  },
+  filtros: {
+    gap: 10,
+    marginBottom: 4,
+  },
+  buscador: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: c.borderDefault,
+    backgroundColor: c.surfaceCard,
+  },
+  buscadorInput: {
+    flex: 1,
+    paddingVertical: 10,
+    fontFamily: FontFamily.medium,
+    // Piso de 16px en campos de texto (regla del repo)
+    fontSize: FontSize.base,
+    color: c.textStrong,
+  },
+  resultado: {
+    fontFamily: FontFamily.medium,
+    fontSize: FontSize.sm,
+    color: c.textMuted,
+  },
+  limpiar: {
+    marginTop: 4,
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.base,
+    color: c.brandSecondary,
+    textDecorationLine: 'underline',
   },
   usuario: {
     flexDirection: 'row',
