@@ -3,7 +3,6 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FormNombre } from '@/components/form-nombre';
-import { Icono } from '@/components/icono';
 import { Colors, FontFamily, FontSize, Radius, Tracking } from '@/constants/theme';
 import { useUsuario } from '@/context/usuario';
 
@@ -27,9 +26,6 @@ export default function Bienvenida() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
             <View style={styles.encabezado}>
-              <View style={styles.marca}>
-                <Icono nombre="escanear" color={c.textOnHoney} tamanio={30} />
-              </View>
               <Text style={styles.titulo}>Bienvenido</Text>
               <Text style={styles.subtitulo}>
                 Registrá los tambores escaneando su código y cargando los kilos y la tara.
@@ -66,16 +62,7 @@ const styles = StyleSheet.create({
     gap: 32,
   },
   encabezado: {
-    gap: 12,
-  },
-  marca: {
-    width: 60,
-    height: 60,
-    borderRadius: Radius.xl,
-    backgroundColor: c.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
+    gap: 8,
   },
   titulo: {
     fontFamily: FontFamily.extra,
