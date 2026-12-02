@@ -30,6 +30,13 @@ const config: ExpoConfig = {
     supportsTablet: false,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      /*
+       * Desactiva Liquid Glass (iOS 26) en toda la app, incluidos los controles
+       * del sistema que no se configuran por pantalla, como el boton de volver.
+       * Apple lo ofrece como opcion de transicion y puede dejar de respetarlo en
+       * una version futura de iOS; por eso los headers tambien lo apagan aparte.
+       */
+      UIDesignRequiresCompatibility: true,
     },
   },
   android: {
