@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Boton } from '@/components/boton';
 import { Campo } from '@/components/campo';
 import { CampoFecha } from '@/components/campo-fecha';
+import { Casilla } from '@/components/casilla';
 import type { NombreIcono } from '@/components/icono';
 import { SelectorTipo } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius } from '@/constants/theme';
@@ -14,7 +15,7 @@ import { fechaHoy } from '@/lib/fechas';
 
 const c = Colors.light;
 
-export type DatosCarga = Pick<Carga, 'fecha' | 'cliente' | 'tipo'>;
+export type DatosCarga = Pick<Carga, 'fecha' | 'cliente' | 'tipo' | 'previo_analisis'>;
 
 type Props = {
   inicial?: DatosCarga;
@@ -25,12 +26,19 @@ type Props = {
   children?: ReactNode;
 };
 
-/** Fecha, cliente y tipo de una carga. Lo comparten el alta y la edicion. */
+/**
+ * Fecha, cliente, tipo y previo a analisis de una carga. Lo comparten el alta y
+ * la edicion. Previo a analisis arranca marcado: casi siempre la calidad se
+ * carga en el campo, antes de tener el analisis de laboratorio.
+ */
 export function FormCarga({ inicial, tituloBoton, iconoBoton, onGuardar, children }: Props) {
   const db = useSQLiteContext();
   const [fecha, setFecha] = useState(inicial?.fecha ?? fechaHoy);
   const [cliente, setCliente] = useState(inicial?.cliente ?? '');
   const [tipo, setTipo] = useState<TipoCarga>(inicial?.tipo ?? 'miel');
+  const [previoAnalisis, setPrevioAnalisis] = useState(
+    inicial ? inicial.previo_analisis === 1 : true
+  );
   const [anteriores, setAnteriores] = useState<string[]>([]);
   const [guardando, setGuardando] = useState(false);
 
@@ -54,7 +62,12 @@ export function FormCarga({ inicial, tituloBoton, iconoBoton, onGuardar, childre
     if (!clienteLimpio) return;
     setGuardando(true);
     try {
-      await onGuardar({ fecha, cliente: clienteLimpio, tipo });
+      await onGuardar({
+        fecha,
+        cliente: clienteLimpio,
+        tipo,
+        previo_analisis: previoAnalisis ? 1 : 0,
+      });
     } finally {
       setGuardando(false);
     }
@@ -95,6 +108,13 @@ export function FormCarga({ inicial, tituloBoton, iconoBoton, onGuardar, childre
         <Text style={styles.etiqueta}>Tipo</Text>
         <SelectorTipo valor={tipo} onCambiar={setTipo} />
       </View>
+
+      <Casilla
+        titulo="Previo a análisis de laboratorio"
+        detalle="Dejala marcada si la calidad todavía no está confirmada por el laboratorio."
+        marcada={previoAnalisis}
+        onCambiar={setPrevioAnalisis}
+      />
 
       <View style={styles.acciones}>
         <Boton

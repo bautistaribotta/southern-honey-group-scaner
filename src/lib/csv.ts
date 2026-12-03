@@ -6,7 +6,7 @@ import { calidadDelTipo } from '@/lib/calidades';
 import { netoDe } from '@/lib/kilos';
 
 /*
- * Formato del CSV (version 3). Si se cambia, hay que actualizar tambien la
+ * Formato del CSV (version 4). Si se cambia, hay que actualizar tambien la
  * importacion del sistema web y la seccion "Formato del CSV" del README.
  *
  * - Codificacion UTF-8 con BOM, para que Excel muestre bien las tildes.
@@ -20,10 +20,17 @@ import { netoDe } from '@/lib/kilos';
  * - calidad lleva el codigo de src/lib/calidades.ts (no el texto a mostrar) y
  *   tiene que corresponder al tipo de la carga. El sistema web la usa para
  *   saber a que articulo sumar los kilos.
+ * - previo_analisis: "si" si la calidad se cargo antes del analisis de
+ *   laboratorio, "no" si ya estaba analizada. Es de la carga: se repite igual
+ *   en todas las filas.
+ * - En la cera no hay codigo de barras ni tara: codigo es el numero de pesada
+ *   (1, 2, 3...), tara_kg es 0 y peso_bruto_kg y peso_neto_kg son el peso.
  *
  * Version 2: se agrego la columna id_carga al principio.
  * Version 3: se agrego la columna calidad despues de codigo. El sistema web
  * rechaza los CSV sin esa columna.
+ * Version 4: se agrego la columna previo_analisis despues de tipo, y la cera
+ * pasa a ir sin codigo de barras ni tara.
  */
 export const COLUMNAS_CSV = [
   'id_carga',
@@ -31,6 +38,7 @@ export const COLUMNAS_CSV = [
   'fecha',
   'cliente',
   'tipo',
+  'previo_analisis',
   'codigo',
   'calidad',
   'peso_bruto_kg',
@@ -71,6 +79,7 @@ export function generarCsv(carga: Carga, tambores: Tambor[]) {
       carga.fecha,
       carga.cliente,
       carga.tipo,
+      carga.previo_analisis === 1 ? 'si' : 'no',
       tambor.codigo,
       tambor.calidad ?? '',
       kilos(tambor.bruto),

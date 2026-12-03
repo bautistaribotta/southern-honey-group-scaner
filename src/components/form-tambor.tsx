@@ -29,9 +29,12 @@ type Props = {
 const c = Colors.light;
 
 /**
- * Formulario de un tambor: codigo, calidad (segun el tipo de la carga), peso
- * bruto y tara (los dos a mano, cada tambor tiene su propia tara) y el neto
- * calculado en vivo.
+ * Formulario de un tambor de miel: codigo, calidad, peso bruto y tara (los dos
+ * a mano, cada tambor tiene su propia tara) y el neto calculado en vivo.
+ *
+ * En la cera no hay codigo de barras ni tara: el codigo es el numero de pesada
+ * que llega en inicial.codigo (no se edita) y hay un solo campo de peso, que se
+ * guarda como bruto con tara 0.
  */
 export function FormTambor({ tipo, inicial, tituloBoton, onGuardar, children }: Props) {
   const [codigo, setCodigo] = useState(inicial?.codigo ?? '');
@@ -47,20 +50,26 @@ export function FormTambor({ tipo, inicial, tituloBoton, onGuardar, children }: 
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  const esCera = tipo === 'cera';
   const codigoLimpio = codigo.trim();
   const brutoNumero = parsearKilos(bruto);
-  const taraNumero = parsearKilos(tara);
+  const taraNumero = esCera ? 0 : parsearKilos(tara);
 
   const errorCodigo = !codigoLimpio ? 'Escaneá o escribí el código del tambor.' : errorGuardado;
   const errorCalidad = calidad === null ? 'Elegí la calidad del tambor.' : null;
   const errorBruto =
     brutoNumero === null
-      ? 'Ingresá el peso bruto en kilos.'
+      ? esCera
+        ? 'Ingresá el peso en kilos.'
+        : 'Ingresá el peso bruto en kilos.'
       : brutoNumero <= 0
-        ? 'El peso bruto tiene que ser mayor a 0.'
+        ? esCera
+          ? 'El peso tiene que ser mayor a 0.'
+          : 'El peso bruto tiene que ser mayor a 0.'
         : null;
-  const errorTara =
-    taraNumero === null
+  const errorTara = esCera
+    ? null
+    : taraNumero === null
       ? 'Ingresá la tara en kilos.'
       : brutoNumero !== null && taraNumero >= brutoNumero
         ? 'La tara tiene que ser menor que el peso bruto.'
@@ -91,57 +100,78 @@ export function FormTambor({ tipo, inicial, tituloBoton, onGuardar, children }: 
 
   return (
     <View style={styles.form}>
-      <Campo
-        etiqueta="Código del tambor"
-        value={codigo}
-        onChangeText={(texto) => {
-          setCodigo(texto);
-          setErrorGuardado(null);
-        }}
-        placeholder="Código de barras"
-        autoCapitalize="characters"
-        autoCorrect={false}
-        autoFocus={!inicial?.codigo}
-        error={intentado || errorGuardado ? errorCodigo : null}
-      />
+      {esCera ? (
+        <Text style={styles.pesada}>Pesada {codigoLimpio}</Text>
+      ) : (
+        <Campo
+          etiqueta="Código del tambor"
+          value={codigo}
+          onChangeText={(texto) => {
+            setCodigo(texto);
+            setErrorGuardado(null);
+          }}
+          placeholder="Código de barras"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoFocus={!inicial?.codigo}
+          error={intentado || errorGuardado ? errorCodigo : null}
+        />
+      )}
+      {esCera && errorGuardado ? <Text style={styles.error}>{errorGuardado}</Text> : null}
 
       <CampoSelector
         etiqueta="Calidad"
-        opciones={CALIDADES[tipo].map((opcion) => ({ valor: opcion.codigo, titulo: opcion.titulo }))}
+        opciones={CALIDADES[tipo].map((opcion) => ({
+          valor: opcion.codigo,
+          titulo: opcion.titulo,
+        }))}
         valor={calidad}
         onCambiar={setCalidad}
         placeholder="Elegí la calidad"
         error={intentado ? errorCalidad : null}
       />
 
-      <View style={styles.fila}>
-        <View style={styles.columna}>
-          <Campo
-            etiqueta="Peso bruto (kg)"
-            value={bruto}
-            onChangeText={setBruto}
-            placeholder="0,0"
-            keyboardType="decimal-pad"
-            autoFocus={!!inicial?.codigo && inicial.bruto === undefined}
-            error={intentado ? errorBruto : null}
-          />
+      {esCera ? (
+        <Campo
+          etiqueta="Peso (kg)"
+          value={bruto}
+          onChangeText={setBruto}
+          placeholder="0,0"
+          keyboardType="decimal-pad"
+          error={intentado ? errorBruto : null}
+        />
+      ) : (
+        <View style={styles.fila}>
+          <View style={styles.columna}>
+            <Campo
+              etiqueta="Peso bruto (kg)"
+              value={bruto}
+              onChangeText={setBruto}
+              placeholder="0,0"
+              keyboardType="decimal-pad"
+              autoFocus={!!inicial?.codigo && inicial.bruto === undefined}
+              error={intentado ? errorBruto : null}
+            />
+          </View>
+          <View style={styles.columna}>
+            <Campo
+              etiqueta="Tara (kg)"
+              value={tara}
+              onChangeText={setTara}
+              placeholder="0,0"
+              keyboardType="decimal-pad"
+              error={intentado ? errorTara : null}
+            />
+          </View>
         </View>
-        <View style={styles.columna}>
-          <Campo
-            etiqueta="Tara (kg)"
-            value={tara}
-            onChangeText={setTara}
-            placeholder="0,0"
-            keyboardType="decimal-pad"
-            error={intentado ? errorTara : null}
-          />
-        </View>
-      </View>
+      )}
 
-      <View style={styles.neto}>
-        <Text style={styles.netoEtiqueta}>Peso neto</Text>
-        <Text style={styles.netoValor}>{neto === null ? '—' : `${formatearKilos(neto)} kg`}</Text>
-      </View>
+      {!esCera && (
+        <View style={styles.neto}>
+          <Text style={styles.netoEtiqueta}>Peso neto</Text>
+          <Text style={styles.netoValor}>{neto === null ? '—' : `${formatearKilos(neto)} kg`}</Text>
+        </View>
+      )}
 
       <Boton titulo={tituloBoton} icono="check" onPress={guardar} cargando={guardando} />
       {children}
@@ -159,6 +189,16 @@ const styles = StyleSheet.create({
   },
   columna: {
     flex: 1,
+  },
+  pesada: {
+    fontFamily: FontFamily.extra,
+    fontSize: FontSize.xl,
+    color: c.textStrong,
+  },
+  error: {
+    fontFamily: FontFamily.medium,
+    fontSize: FontSize.sm,
+    color: c.danger,
   },
   neto: {
     flexDirection: 'row',

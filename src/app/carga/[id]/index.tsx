@@ -11,6 +11,7 @@ import { PildoraTipo } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius, Shadow } from '@/constants/theme';
 import {
   listarTambores,
+  nombreTambor,
   marcarExportada,
   netoTotal,
   obtenerCarga,
@@ -29,7 +30,8 @@ const MAX_CODIGOS_AVISO = 5;
 
 /**
  * Detalle de una carga: datos basicos, tabla de tambores (codigo y calidad,
- * bruto, tara, neto) y, si hay mas de una calidad, el neto de cada una.
+ * bruto, tara, neto) y, si hay mas de una calidad, el neto de cada una. En la
+ * cera la tabla es de pesadas (numero y calidad, peso), sin bruto ni tara.
  */
 export default function DetalleCarga() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -87,6 +89,7 @@ export default function DetalleCarga() {
   if (!carga) return null;
 
   const faltantes = tamboresSinCalidad(carga, tambores);
+  const esCera = carga.tipo === 'cera';
 
   const botonEditar = (
     <Pressable
@@ -126,16 +129,27 @@ export default function DetalleCarga() {
               />
             )}
             <View style={[styles.fila, styles.filaEncabezado]}>
-              <Text style={[styles.colCodigo, styles.encabezado]}>Código y calidad</Text>
-              <Text style={[styles.colKilos, styles.encabezado]}>Bruto</Text>
-              <Text style={[styles.colKilos, styles.encabezado]}>Tara</Text>
-              <Text style={[styles.colKilos, styles.encabezado]}>Neto</Text>
+              {esCera ? (
+                <>
+                  <Text style={[styles.colCodigo, styles.encabezado]}>Pesada y calidad</Text>
+                  <Text style={[styles.colKilos, styles.encabezado]}>Peso</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.colCodigo, styles.encabezado]}>Código y calidad</Text>
+                  <Text style={[styles.colKilos, styles.encabezado]}>Bruto</Text>
+                  <Text style={[styles.colKilos, styles.encabezado]}>Tara</Text>
+                  <Text style={[styles.colKilos, styles.encabezado]}>Neto</Text>
+                </>
+              )}
             </View>
           </>
         }
         ListEmptyComponent={
           <Text style={styles.vacio}>
-            Todavía no hay tambores. Tocá “Escanear” para cargar el primero.
+            {esCera
+              ? 'Todavía no hay pesadas. Tocá “Cargar pesadas” para cargar la primera.'
+              : 'Todavía no hay tambores. Tocá “Escanear” para cargar el primero.'}
           </Text>
         }
         ListFooterComponent={
@@ -149,7 +163,9 @@ export default function DetalleCarga() {
         renderItem={({ item, index }) => (
           <Pressable
             onPress={() => abrirTambor(item.id)}
-            accessibilityHint="Editar o eliminar este tambor"
+            accessibilityHint={
+              esCera ? 'Editar o eliminar esta pesada' : 'Editar o eliminar este tambor'
+            }
             style={({ pressed }) => [
               styles.fila,
               index % 2 === 1 && styles.filaAlterna,
@@ -157,7 +173,7 @@ export default function DetalleCarga() {
             ]}>
             <View style={styles.colCodigo}>
               <Text style={styles.codigo} numberOfLines={1} ellipsizeMode="middle">
-                {item.codigo}
+                {esCera ? nombreTambor('cera', item.codigo) : item.codigo}
               </Text>
               {faltantes.includes(item) ? (
                 <Text style={[styles.calidad, styles.calidadFaltante]}>Falta la calidad</Text>
@@ -167,8 +183,12 @@ export default function DetalleCarga() {
                 </Text>
               )}
             </View>
-            <Text style={[styles.colKilos, styles.kilos]}>{formatearKilos(item.bruto)}</Text>
-            <Text style={[styles.colKilos, styles.kilos]}>{formatearKilos(item.tara)}</Text>
+            {!esCera && (
+              <>
+                <Text style={[styles.colKilos, styles.kilos]}>{formatearKilos(item.bruto)}</Text>
+                <Text style={[styles.colKilos, styles.kilos]}>{formatearKilos(item.tara)}</Text>
+              </>
+            )}
             <Text style={[styles.colKilos, styles.kilos, styles.kilosNeto]}>
               {formatearKilos(netoDe(item.bruto, item.tara))}
             </Text>
@@ -178,8 +198,8 @@ export default function DetalleCarga() {
 
       <View style={[styles.pie, { paddingBottom: insets.bottom + 12 }]}>
         <Boton
-          titulo="Escanear"
-          icono="escanear"
+          titulo={esCera ? 'Cargar pesadas' : 'Escanear'}
+          icono={esCera ? 'agregar' : 'escanear'}
           onPress={() =>
             router.push({ pathname: '/carga/[id]/escanear', params: { id: carga.id } })
           }
@@ -208,9 +228,17 @@ function Resumen({ carga }: { carga: CargaResumen }) {
         </View>
       </View>
       <View style={styles.datos}>
-        <Dato etiqueta="Tambores" valor={String(carga.cantidad)} />
+        <Dato
+          etiqueta={carga.tipo === 'cera' ? 'Pesadas' : 'Tambores'}
+          valor={String(carga.cantidad)}
+        />
         <Dato etiqueta="Neto total" valor={`${formatearKilos(netoTotal(carga))} kg`} destacado />
       </View>
+      <Text style={styles.analisis}>
+        {carga.previo_analisis === 1
+          ? 'Previo a análisis de laboratorio'
+          : 'Con análisis de laboratorio'}
+      </Text>
       <Text style={styles.usuario}>Cargado por {carga.usuario}</Text>
       <Text style={styles.usuario}>
         {carga.exportada_en
@@ -268,7 +296,13 @@ function SubtotalesCalidad({ carga, tambores }: { carga: CargaResumen; tambores:
           <View style={styles.subtotalTexto}>
             <Text style={styles.subtotalCalidad}>{grupo.titulo}</Text>
             <Text style={styles.subtotalCantidad}>
-              {grupo.cantidad === 1 ? '1 tambor' : `${grupo.cantidad} tambores`}
+              {carga.tipo === 'cera'
+                ? grupo.cantidad === 1
+                  ? '1 pesada'
+                  : `${grupo.cantidad} pesadas`
+                : grupo.cantidad === 1
+                  ? '1 tambor'
+                  : `${grupo.cantidad} tambores`}
             </Text>
           </View>
           <Text style={styles.subtotalNeto}>{formatearKilos(grupo.neto)} kg</Text>
@@ -299,12 +333,16 @@ function Totales({ carga }: { carga: CargaResumen }) {
   return (
     <View style={[styles.fila, styles.filaTotales]}>
       <Text style={[styles.colCodigo, styles.totalEtiqueta]}>Total</Text>
-      <Text style={[styles.colKilos, styles.kilos, styles.totalKilos]}>
-        {formatearKilos(carga.bruto_total)}
-      </Text>
-      <Text style={[styles.colKilos, styles.kilos, styles.totalKilos]}>
-        {formatearKilos(carga.tara_total)}
-      </Text>
+      {carga.tipo !== 'cera' && (
+        <>
+          <Text style={[styles.colKilos, styles.kilos, styles.totalKilos]}>
+            {formatearKilos(carga.bruto_total)}
+          </Text>
+          <Text style={[styles.colKilos, styles.kilos, styles.totalKilos]}>
+            {formatearKilos(carga.tara_total)}
+          </Text>
+        </>
+      )}
       <Text style={[styles.colKilos, styles.kilos, styles.totalKilos, styles.kilosNeto]}>
         {formatearKilos(netoTotal(carga))}
       </Text>
@@ -367,6 +405,11 @@ const styles = StyleSheet.create({
   },
   datoDestacado: {
     color: c.brandSecondary,
+  },
+  analisis: {
+    fontFamily: FontFamily.semibold,
+    fontSize: FontSize.sm,
+    color: c.textBody,
   },
   usuario: {
     fontFamily: FontFamily.regular,

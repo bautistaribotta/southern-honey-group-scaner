@@ -13,7 +13,7 @@ import {
   type CargaResumen,
 } from '@/db/repositorio';
 
-/** Editar fecha, cliente y tipo de una carga, o eliminarla con sus tambores. */
+/** Editar fecha, cliente, tipo y previo a analisis de una carga, o eliminarla con sus tambores. */
 export default function EditarCarga() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useSQLiteContext();
@@ -27,8 +27,10 @@ export default function EditarCarga() {
 
   async function guardar(datos: DatosCarga) {
     if (!carga) return;
-    const conCalidad = datos.tipo !== carga.tipo ? await contarTamboresConCalidad(db, carga.id) : 0;
-    if (conCalidad === 0) {
+    const cambiaTipo = datos.tipo !== carga.tipo && carga.cantidad > 0;
+    const conCalidad = cambiaTipo ? await contarTamboresConCalidad(db, carga.id) : 0;
+    const pasaACera = cambiaTipo && datos.tipo === 'cera';
+    if (conCalidad === 0 && !pasaACera) {
       await actualizarCarga(db, carga.id, datos);
       router.back();
       return;
@@ -36,17 +38,24 @@ export default function EditarCarga() {
 
     /*
      * Las calidades son de miel o de cera: al cambiar el tipo dejan de valer y
-     * se borran. Se confirma antes, y hasta volver a elegirlas no se puede exportar.
+     * se borran. Si pasa a cera, ademas se descarta la tara (el neto queda como
+     * peso). Se confirma antes, y hasta volver a elegirlas no se puede exportar.
      */
     const tambores = conCalidad === 1 ? '1 tambor' : `${conCalidad} tambores`;
+    const avisos = [
+      conCalidad > 0
+        ? `Las calidades de ${carga.tipo} no sirven para ${datos.tipo}: se van a borrar las de ${tambores} y vas a tener que elegirlas de nuevo antes de exportar.`
+        : null,
+      pasaACera ? 'La cera no lleva tara: el peso neto de cada tambor queda como su peso.' : null,
+    ].filter(Boolean);
     await new Promise<void>((listo) => {
       Alert.alert(
         'Cambiar el tipo de la carga',
-        `Las calidades de ${carga.tipo} no sirven para ${datos.tipo}: se van a borrar las de ${tambores} y vas a tener que elegirlas de nuevo antes de exportar.`,
+        avisos.join(' '),
         [
           { text: 'Cancelar', style: 'cancel', onPress: () => listo() },
           {
-            text: 'Cambiar y borrar',
+            text: 'Cambiar',
             style: 'destructive',
             onPress: async () => {
               try {
@@ -88,10 +97,7 @@ export default function EditarCarga() {
       contentContainerStyle={styles.contenido}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled">
-      <FormCarga
-        inicial={carga}
-        tituloBoton="Guardar cambios"
-        onGuardar={guardar}>
+      <FormCarga inicial={carga} tituloBoton="Guardar cambios" onGuardar={guardar}>
         <Boton
           titulo="Eliminar carga"
           icono="eliminar"

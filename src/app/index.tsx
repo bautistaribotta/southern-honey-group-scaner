@@ -158,7 +158,13 @@ function TarjetaCarga({ carga }: { carga: CargaResumen }) {
         </View>
         <Text style={styles.detalle}>
           {formatearFecha(carga.fecha)} · {carga.cantidad}{' '}
-          {carga.cantidad === 1 ? 'tambor' : 'tambores'}
+          {carga.tipo === 'cera'
+            ? carga.cantidad === 1
+              ? 'pesada'
+              : 'pesadas'
+            : carga.cantidad === 1
+              ? 'tambor'
+              : 'tambores'}
         </Text>
         <Text style={styles.neto}>{formatearKilos(netoTotal(carga))} kg neto</Text>
       </View>
