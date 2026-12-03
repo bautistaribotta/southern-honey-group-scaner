@@ -96,3 +96,11 @@ Versiones anteriores: la 2 agregó `id_carga`; la 3 agregó `calidad`.
 ## Distribución
 
 Los builds se hacen con EAS (`npx eas-cli@latest build`) y se distribuyen por TestFlight (iOS) y prueba interna de Play Console (Android).
+
+Para repartir un APK de Android sin pasar por Play Store:
+
+```bash
+npx eas-cli@latest build -p android --profile preview
+```
+
+El perfil `preview` genera un `.apk` instalable (no un `.aab`) y sube el número de versión en cada build, así el APK nuevo se instala encima del anterior sin perder las cargas guardadas. El APK se descarga desde la página del build en expo.dev. Todas las versiones tienen que firmarse con la misma clave, que EAS guarda en la cuenta de Expo.
