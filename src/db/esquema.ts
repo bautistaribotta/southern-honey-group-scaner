@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const VERSION_ACTUAL = 3;
+const VERSION_ACTUAL = 4;
 
 /**
  * Crea o actualiza las tablas usando PRAGMA user_version como numero de
@@ -61,6 +61,21 @@ export async function migrarBase(db: SQLiteDatabase) {
     // tambores cargados antes de esta version: hay que completarla para exportar.
     await db.execAsync('ALTER TABLE tambores ADD COLUMN calidad TEXT;');
     version = 3;
+  }
+
+  if (version === 3) {
+    /*
+     * Previo a analisis de laboratorio: por carga, marcado por defecto (1).
+     * La cera se pesa directo, sin tara: las cargas de cera existentes pasan a
+     * llevar el neto como peso (bruto) y tara 0, y conservan su codigo como
+     * numero de pesada.
+     */
+    await db.execAsync(`
+      ALTER TABLE cargas ADD COLUMN previo_analisis INTEGER NOT NULL DEFAULT 1;
+      UPDATE tambores SET bruto = ROUND(bruto - tara, 2), tara = 0
+        WHERE tara != 0 AND carga_id IN (SELECT id FROM cargas WHERE tipo = 'cera');
+    `);
+    version = 4;
   }
 
   await db.execAsync(`PRAGMA user_version = ${VERSION_ACTUAL}`);

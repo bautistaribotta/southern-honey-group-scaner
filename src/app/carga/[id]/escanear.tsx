@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions, type BarcodeType } from 'expo-camera'
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Linking,
@@ -23,9 +23,11 @@ import {
   agregarTambor,
   codigoYaCargado,
   obtenerCarga,
+  siguientePesada,
   type CargaResumen,
   type TipoCarga,
 } from '@/db/repositorio';
+import { formatearKilos } from '@/lib/kilos';
 
 const c = Colors.light;
 
@@ -48,11 +50,94 @@ const TIPOS_CODIGO: BarcodeType[] = [
 type Aviso = { tipo: 'ok' | 'alerta'; texto: string };
 
 /**
- * Escaner de tambores. Al leer un codigo se pausa la lectura y se abre el panel
- * para cargar bruto y tara; al guardar se vuelve a escanear el siguiente.
+ * Carga de tambores. La miel se escanea: al leer un codigo se pausa la lectura
+ * y se abre el panel para cargar bruto y tara; al guardar se vuelve a escanear
+ * el siguiente. La cera no tiene codigo de barras: se cargan pesadas seguidas
+ * sin camara (ver CargaCera).
  */
 export default function Escanear() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const db = useSQLiteContext();
+  const [tipo, setTipo] = useState<TipoCarga | null>(null);
+
+  useEffect(() => {
+    obtenerCarga(db, id).then((datos) => setTipo(datos?.tipo ?? null));
+  }, [db, id]);
+
+  if (tipo === 'cera') return <CargaCera id={id} />;
+  if (tipo === 'miel') return <EscanerMiel id={id} />;
+  return <View style={styles.pantalla} />;
+}
+
+/**
+ * Pesadas de cera una atras de otra: calidad y peso, y al guardar el formulario
+ * se vacia con el numero de la pesada siguiente.
+ */
+function CargaCera({ id }: { id: string }) {
+  const db = useSQLiteContext();
+  const insets = useSafeAreaInsets();
+  const [carga, setCarga] = useState<CargaResumen | null>(null);
+  const [numero, setNumero] = useState<string | null>(null);
+  const [ultima, setUltima] = useState<string | null>(null);
+
+  const leer = useCallback(
+    () => Promise.all([obtenerCarga(db, id), siguientePesada(db, id)]),
+    [db, id]
+  );
+
+  useEffect(() => {
+    leer().then(([datos, siguiente]) => {
+      setCarga(datos);
+      setNumero(siguiente);
+    });
+  }, [leer]);
+
+  async function guardar(datos: DatosTambor) {
+    await agregarTambor(db, { cargaId: id, ...datos });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setUltima(`Pesada ${datos.codigo} guardada: ${formatearKilos(datos.bruto)} kg.`);
+    const [datosCarga, siguiente] = await leer();
+    setCarga(datosCarga);
+    setNumero(siguiente);
+  }
+
+  if (!carga || numero === null) return null;
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.cera}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.ceraContenido,
+          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+        ]}
+        keyboardShouldPersistTaps="handled">
+        <Text style={styles.ceraTitulo}>Cargar pesadas de cera</Text>
+        <Text style={styles.ceraResumen}>
+          {carga.cliente} · {carga.cantidad} {carga.cantidad === 1 ? 'pesada' : 'pesadas'} ·{' '}
+          {formatearKilos(carga.bruto_total)} kg
+        </Text>
+        {ultima && (
+          <View style={[styles.aviso, styles.avisoOk]}>
+            <Text style={styles.avisoTexto}>{ultima}</Text>
+          </View>
+        )}
+        <FormTambor
+          key={numero}
+          tipo="cera"
+          inicial={{ codigo: numero }}
+          tituloBoton="Guardar y cargar otra"
+          onGuardar={guardar}>
+          <Boton titulo="Finalizar carga" variante="secundario" onPress={() => router.back()} />
+        </FormTambor>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Escaner de codigos de barras de los tambores de miel. */
+function EscanerMiel({ id }: { id: string }) {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [permiso, pedirPermiso] = useCameraPermissions();
@@ -428,6 +513,24 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: c.textMuted,
     textAlign: 'center',
+  },
+  cera: {
+    flex: 1,
+    backgroundColor: c.surfaceApp,
+  },
+  ceraContenido: {
+    gap: 16,
+    padding: 20,
+  },
+  ceraTitulo: {
+    fontFamily: FontFamily.extra,
+    fontSize: FontSize.xl,
+    color: c.textStrong,
+  },
+  ceraResumen: {
+    fontFamily: FontFamily.semibold,
+    fontSize: FontSize.sm,
+    color: c.textMuted,
   },
   permisoBotones: {
     alignSelf: 'stretch',

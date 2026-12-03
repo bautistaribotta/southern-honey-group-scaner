@@ -15,6 +15,8 @@ export type Carga = {
   creada_en: string;
   /** Ultima exportacion a CSV (ISO). null si nunca se exporto o cambio despues. */
   exportada_en: string | null;
+  /** 1: la calidad se cargo antes del analisis de laboratorio (por defecto). 0: ya analizada. */
+  previo_analisis: number;
 };
 
 export type CargaResumen = Carga & {
@@ -23,6 +25,11 @@ export type CargaResumen = Carga & {
   tara_total: number;
 };
 
+/**
+ * Un tambor de miel o una pesada de cera. La cera no lleva codigo de barras ni
+ * tara: el codigo es el numero de pesada (1, 2, 3...) y bruto es el peso, con
+ * tara 0, asi el neto y el CSV salen igual que en la miel.
+ */
 export type Tambor = {
   id: string;
   carga_id: string;
@@ -38,6 +45,11 @@ export class CodigoRepetidoError extends Error {
   constructor(codigo: string) {
     super(`El tambor ${codigo} ya está cargado en esta carga.`);
   }
+}
+
+/** Como se nombra un tambor en pantalla: la cera no tiene codigo, tiene numero de pesada. */
+export function nombreTambor(tipo: TipoCarga, codigo: string) {
+  return tipo === 'cera' ? `Pesada ${codigo}` : `Tambor ${codigo}`;
 }
 
 const ahora = () => new Date().toISOString();
@@ -81,43 +93,60 @@ export function obtenerCarga(db: SQLiteDatabase, id: string) {
 
 export async function crearCarga(
   db: SQLiteDatabase,
-  datos: { fecha: string; cliente: string; tipo: TipoCarga; usuario: string }
+  datos: {
+    fecha: string;
+    cliente: string;
+    tipo: TipoCarga;
+    usuario: string;
+    previo_analisis: number;
+  }
 ): Promise<string> {
   const id = randomUUID();
   await db.runAsync(
-    'INSERT INTO cargas (id, fecha, cliente, tipo, usuario, creada_en) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO cargas (id, fecha, cliente, tipo, usuario, previo_analisis, creada_en) VALUES (?, ?, ?, ?, ?, ?, ?)',
     id,
     datos.fecha,
     datos.cliente,
     datos.tipo,
     datos.usuario,
+    datos.previo_analisis,
     ahora()
   );
   return id;
 }
 
 /**
- * Cambia fecha, cliente y tipo. El usuario queda el de quien creo la carga.
- * Si cambia el tipo, las calidades de los tambores dejan de valer (son de miel o
- * de cera) y se borran: hay que volver a elegirlas antes de exportar.
+ * Cambia fecha, cliente, tipo y previo a analisis. El usuario queda el de quien
+ * creo la carga. Si cambia el tipo, las calidades de los tambores dejan de valer
+ * (son de miel o de cera) y se borran: hay que volver a elegirlas antes de
+ * exportar. Si pasa a cera, ademas el neto de cada tambor queda como peso y la
+ * tara en 0, porque la cera no lleva tara.
  */
 export async function actualizarCarga(
   db: SQLiteDatabase,
   id: string,
-  datos: Pick<Carga, 'fecha' | 'cliente' | 'tipo'>
+  datos: Pick<Carga, 'fecha' | 'cliente' | 'tipo' | 'previo_analisis'>
 ) {
   await db.withTransactionAsync(async () => {
-    await db.runAsync(
-      'UPDATE tambores SET calidad = NULL WHERE carga_id = ? AND (SELECT tipo FROM cargas WHERE id = ?) != ?',
-      id,
-      id,
-      datos.tipo
+    const anterior = await db.getFirstAsync<{ tipo: TipoCarga }>(
+      'SELECT tipo FROM cargas WHERE id = ?',
+      id
     );
+    if (anterior && anterior.tipo !== datos.tipo) {
+      await db.runAsync('UPDATE tambores SET calidad = NULL WHERE carga_id = ?', id);
+      if (datos.tipo === 'cera') {
+        await db.runAsync(
+          'UPDATE tambores SET bruto = ROUND(bruto - tara, 2), tara = 0 WHERE carga_id = ?',
+          id
+        );
+      }
+    }
     await db.runAsync(
-      'UPDATE cargas SET fecha = ?, cliente = ?, tipo = ? WHERE id = ?',
+      'UPDATE cargas SET fecha = ?, cliente = ?, tipo = ?, previo_analisis = ? WHERE id = ?',
       datos.fecha,
       datos.cliente,
       datos.tipo,
+      datos.previo_analisis,
       id
     );
     await desmarcarExportada(db, id);
@@ -184,6 +213,19 @@ async function codigoOcupado(
     excepto ?? ''
   );
   return fila !== null;
+}
+
+/**
+ * Numero para la proxima pesada de cera: uno mas que el mayor numero ya usado
+ * en la carga. Los codigos que no son numeros (cera cargada con codigo de
+ * barras antes de la version 4) no cuentan.
+ */
+export async function siguientePesada(db: SQLiteDatabase, cargaId: string) {
+  const fila = await db.getFirstAsync<{ maximo: number | null }>(
+    "SELECT MAX(CAST(codigo AS INTEGER)) AS maximo FROM tambores WHERE carga_id = ? AND codigo NOT GLOB '*[^0-9]*' AND codigo != ''",
+    cargaId
+  );
+  return String((fila?.maximo ?? 0) + 1);
 }
 
 /** Si el codigo ya fue cargado en la carga (para avisar al escanear). */

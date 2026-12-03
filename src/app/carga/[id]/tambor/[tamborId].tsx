@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
@@ -8,6 +8,7 @@ import { FormTambor } from '@/components/form-tambor';
 import {
   actualizarTambor,
   eliminarTambor,
+  nombreTambor,
   obtenerCarga,
   obtenerTambor,
   type Tambor,
@@ -36,23 +37,30 @@ export default function EditarTambor() {
 
   function confirmarEliminar() {
     if (!tambor) return;
-    Alert.alert('Eliminar tambor', `Se va a borrar el tambor ${tambor.codigo} de la carga.`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: async () => {
-          await eliminarTambor(db, tambor.id);
-          router.back();
+    if (!tipo) return;
+    const nombre = nombreTambor(tipo, tambor.codigo);
+    Alert.alert(
+      `Eliminar ${nombre.toLowerCase()}`,
+      `Se va a borrar ${nombre.toLowerCase()} de la carga.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            await eliminarTambor(db, tambor.id);
+            router.back();
+          },
         },
-      },
-    ]);
+      ]
+    );
   }
 
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Stack.Screen options={{ title: tipo === 'cera' ? 'Editar pesada' : 'Editar tambor' }} />
       <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
         <FormTambor
           tipo={tipo}
@@ -63,7 +71,7 @@ export default function EditarTambor() {
             router.back();
           }}>
           <Boton
-            titulo="Eliminar tambor"
+            titulo={tipo === 'cera' ? 'Eliminar pesada' : 'Eliminar tambor'}
             icono="eliminar"
             variante="peligro"
             onPress={confirmarEliminar}
