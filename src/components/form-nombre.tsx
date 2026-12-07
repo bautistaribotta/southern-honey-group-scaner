@@ -4,6 +4,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 
 import { Boton } from '@/components/boton';
 import { Campo } from '@/components/campo';
+import { mayusculaPorPalabra } from '@/lib/texto';
 
 type Props = {
   inicial?: string;
@@ -48,7 +49,7 @@ export function FormNombre({ inicial = '', tituloBoton, onGuardar, enModal = fal
         ref={refCampo}
         etiqueta="Nombre"
         value={nombre}
-        onChangeText={setNombre}
+        onChangeText={(texto) => setNombre(mayusculaPorPalabra(texto))}
         placeholder="Ej: Juan Pérez"
         autoCapitalize="words"
         autoComplete="name"

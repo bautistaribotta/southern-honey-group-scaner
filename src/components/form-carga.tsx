@@ -12,6 +12,7 @@ import { SelectorTipo } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius } from '@/constants/theme';
 import { clientesUsados, type Carga, type TipoCarga } from '@/db/repositorio';
 import { fechaHoy } from '@/lib/fechas';
+import { mayusculaPorPalabra } from '@/lib/texto';
 
 const c = Colors.light;
 
@@ -81,7 +82,7 @@ export function FormCarga({ inicial, tituloBoton, iconoBoton, onGuardar, childre
         <Campo
           etiqueta="Cliente"
           value={cliente}
-          onChangeText={setCliente}
+          onChangeText={(texto) => setCliente(mayusculaPorPalabra(texto))}
           placeholder="Nombre del cliente"
           autoCapitalize="words"
           autoCorrect={false}
