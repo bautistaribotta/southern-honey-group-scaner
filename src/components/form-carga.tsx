@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/components/boton';
@@ -9,12 +9,22 @@ import { CampoFecha } from '@/components/campo-fecha';
 import { Casilla } from '@/components/casilla';
 import type { NombreIcono } from '@/components/icono';
 import { SelectorTipo } from '@/components/tipo-carga';
-import { Colors, FontFamily, FontSize, Radius } from '@/constants/theme';
+import { Colors, FontFamily, FontSize, Radius, Shadow } from '@/constants/theme';
 import { clientesUsados, type Carga, type TipoCarga } from '@/db/repositorio';
 import { fechaHoy } from '@/lib/fechas';
 import { mayusculaPorPalabra } from '@/lib/texto';
 
 const c = Colors.light;
+
+/** Cuanto se espera despues de la ultima tecla para mostrar las sugerencias (debounce). */
+const ESPERA_SUGERENCIAS_MS = 200;
+const MAX_SUGERENCIAS = 6;
+/*
+ * Al tocar una opcion, el campo puede perder el foco antes de que el toque
+ * llegue a la opcion (pasa en web): la lista se cierra un instante despues
+ * para que la opcion alcance a recibirlo.
+ */
+const ESPERA_CIERRE_MS = 150;
 
 export type DatosCarga = Pick<Carga, 'fecha' | 'cliente' | 'tipo' | 'previo_analisis'>;
 
@@ -42,6 +52,10 @@ export function FormCarga({ inicial, tituloBoton, iconoBoton, onGuardar, childre
   );
   const [anteriores, setAnteriores] = useState<string[]>([]);
   const [guardando, setGuardando] = useState(false);
+  const [enfocado, setEnfocado] = useState(false);
+  const cierre = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Lo escrito, pero recien cuando el usuario deja de tipear ESPERA_SUGERENCIAS_MS
+  const [busqueda, setBusqueda] = useState('');
 
   useFocusEffect(
     useCallback(() => {
@@ -50,14 +64,45 @@ export function FormCarga({ inicial, tituloBoton, iconoBoton, onGuardar, childre
   );
 
   const clienteLimpio = cliente.trim().replace(/\s+/g, ' ');
-  const busqueda = clienteLimpio.toLocaleLowerCase('es');
-  // Sugerencias: clientes anteriores que contienen lo escrito, sin repetir el exacto
-  const sugerencias = anteriores
-    .filter((anterior) => {
-      const minuscula = anterior.toLocaleLowerCase('es');
-      return minuscula.includes(busqueda) && minuscula !== busqueda;
-    })
-    .slice(0, 6);
+
+  useEffect(() => {
+    const espera = setTimeout(
+      () => setBusqueda(clienteLimpio.toLocaleLowerCase('es')),
+      ESPERA_SUGERENCIAS_MS
+    );
+    return () => clearTimeout(espera);
+  }, [clienteLimpio]);
+
+  /*
+   * Autocompletado: con al menos una letra escrita, los clientes anteriores que
+   * la contienen (sin repetir el exacto), en una lista desplegable sobre el
+   * resto del formulario. Solo mientras el campo esta enfocado.
+   */
+  const sugerencias =
+    enfocado && busqueda
+      ? anteriores
+          .filter((anterior) => {
+            const minuscula = anterior.toLocaleLowerCase('es');
+            return minuscula.includes(busqueda) && minuscula !== busqueda;
+          })
+          .slice(0, MAX_SUGERENCIAS)
+      : [];
+
+  useEffect(() => () => clearTimeout(cierre.current), []);
+
+  function alEnfocar() {
+    clearTimeout(cierre.current);
+    setEnfocado(true);
+  }
+
+  function alDesenfocar() {
+    cierre.current = setTimeout(() => setEnfocado(false), ESPERA_CIERRE_MS);
+  }
+
+  function elegir(sugerencia: string) {
+    setCliente(sugerencia);
+    setBusqueda(sugerencia.toLocaleLowerCase('es'));
+  }
 
   async function guardar() {
     if (!clienteLimpio) return;
@@ -78,27 +123,33 @@ export function FormCarga({ inicial, tituloBoton, iconoBoton, onGuardar, childre
     <View style={styles.form}>
       <CampoFecha etiqueta="Fecha" valor={fecha} onCambiar={setFecha} />
 
-      <View style={styles.grupo}>
+      <View style={[styles.grupo, styles.grupoCliente]}>
         <Campo
           etiqueta="Cliente"
           value={cliente}
           onChangeText={(texto) => setCliente(mayusculaPorPalabra(texto))}
+          onFocus={alEnfocar}
+          onBlur={alDesenfocar}
           placeholder="Nombre del cliente"
           autoCapitalize="words"
           autoCorrect={false}
           returnKeyType="done"
         />
         {sugerencias.length > 0 && (
-          <View style={styles.sugerencias}>
-            {sugerencias.map((sugerencia) => (
+          <View style={styles.desplegable} accessibilityRole="menu">
+            {sugerencias.map((sugerencia, indice) => (
               <Pressable
                 key={sugerencia}
-                onPress={() => setCliente(sugerencia)}
+                onPress={() => elegir(sugerencia)}
+                accessibilityRole="menuitem"
                 style={({ pressed }) => [
-                  styles.sugerencia,
-                  pressed && styles.sugerenciaPresionada,
+                  styles.opcion,
+                  indice > 0 && styles.opcionSeparada,
+                  pressed && styles.opcionPresionada,
                 ]}>
-                <Text style={styles.sugerenciaTexto}>{sugerencia}</Text>
+                <Text style={styles.opcionTexto} numberOfLines={1}>
+                  {sugerencia}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -146,26 +197,38 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     color: c.textBody,
   },
-  sugerencias: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+  grupoCliente: {
+    // La lista desplegable tiene que quedar encima de los campos que siguen
+    zIndex: 10,
   },
-  sugerencia: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: Radius.pill,
+  desplegable: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    marginTop: 4,
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: c.borderDefault,
     backgroundColor: c.surfaceCard,
+    overflow: 'hidden',
+    ...Shadow.lg,
   },
-  sugerenciaPresionada: {
+  opcion: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  opcionSeparada: {
+    borderTopWidth: 1,
+    borderTopColor: c.borderSubtle,
+  },
+  opcionPresionada: {
     backgroundColor: c.surfaceHover,
   },
-  sugerenciaTexto: {
-    fontFamily: FontFamily.semibold,
-    fontSize: FontSize.sm,
-    color: c.textBody,
+  opcionTexto: {
+    fontFamily: FontFamily.medium,
+    fontSize: FontSize.base,
+    color: c.textStrong,
   },
 });
