@@ -19,6 +19,7 @@ import {
   type Tambor,
 } from '@/db/repositorio';
 import { CALIDADES, tituloCalidad } from '@/lib/calidades';
+import { compartirRemito } from '@/lib/compartir-remito';
 import { compartirCarga, tamboresSinCalidad } from '@/lib/csv';
 import { formatearFecha, formatearFechaHora } from '@/lib/fechas';
 import { formatearKilos, netoDe } from '@/lib/kilos';
@@ -40,6 +41,7 @@ export default function DetalleCarga() {
   const [carga, setCarga] = useState<CargaResumen | null>(null);
   const [tambores, setTambores] = useState<Tambor[]>([]);
   const [exportando, setExportando] = useState(false);
+  const [generandoRemito, setGenerandoRemito] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -83,6 +85,21 @@ export default function DetalleCarga() {
       Alert.alert('No se pudo exportar', error instanceof Error ? error.message : String(error));
     } finally {
       setExportando(false);
+    }
+  }
+
+  async function remito() {
+    if (!carga) return;
+    setGenerandoRemito(true);
+    try {
+      await compartirRemito(carga, tambores);
+    } catch (error) {
+      Alert.alert(
+        'No se pudo generar el remito',
+        error instanceof Error ? error.message : String(error)
+      );
+    } finally {
+      setGenerandoRemito(false);
     }
   }
 
@@ -204,14 +221,28 @@ export default function DetalleCarga() {
             router.push({ pathname: '/carga/[id]/escanear', params: { id: carga.id } })
           }
         />
-        <Boton
-          titulo="Exportar CSV"
-          icono="compartir"
-          variante="secundario"
-          onPress={exportar}
-          deshabilitado={tambores.length === 0}
-          cargando={exportando}
-        />
+        <View style={styles.pieFila}>
+          <View style={styles.pieBoton}>
+            <Boton
+              titulo="Exportar CSV"
+              icono="compartir"
+              variante="secundario"
+              onPress={exportar}
+              deshabilitado={tambores.length === 0}
+              cargando={exportando}
+            />
+          </View>
+          <View style={styles.pieBoton}>
+            <Boton
+              titulo="Remito"
+              icono="documento"
+              variante="secundario"
+              onPress={remito}
+              deshabilitado={tambores.length === 0}
+              cargando={generandoRemito}
+            />
+          </View>
+        </View>
       </View>
     </View>
   );
@@ -586,5 +617,12 @@ const styles = StyleSheet.create({
     backgroundColor: c.surfaceApp,
     borderTopWidth: 1,
     borderTopColor: c.borderSubtle,
+  },
+  pieFila: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  pieBoton: {
+    flex: 1,
   },
 });

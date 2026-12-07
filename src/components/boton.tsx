@@ -77,7 +77,8 @@ export function Boton({
 const styles = StyleSheet.create({
   base: {
     minHeight: 52,
-    paddingHorizontal: 20,
+    // Chico para que dos botones lado a lado (Exportar CSV y Remito) entren en un renglon
+    paddingHorizontal: 12,
     borderRadius: Radius.lg,
     borderWidth: 1,
     justifyContent: 'center',

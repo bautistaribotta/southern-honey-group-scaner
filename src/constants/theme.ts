@@ -49,6 +49,8 @@ export const Paleta = {
   ceraBorde: oklch('94.51% 0.1243 101.54'),
 
   blanco: oklch('100% 0 0'),
+  /* Tinta de los PDF (remitos): negro puro, como los del sistema web */
+  negro: oklch('0% 0 0'),
   blancoTransparente6: oklch('100% 0 0 / 0.06'),
   blancoTransparente12: oklch('100% 0 0 / 0.12'),
   velo: oklch('20.493% 0.0261 168.787 / 0.50'),

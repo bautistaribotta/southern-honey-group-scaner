@@ -94,18 +94,18 @@ export function generarCsv(carga: Carga, tambores: Tambor[]) {
 }
 
 /**
- * Nombre de archivo sin tildes ni espacios: carga_<cliente>_<fecha>_<id>.csv.
+ * Nombre de archivo sin tildes ni espacios: <prefijo>_<cliente>_<fecha>_<id>.<extension>.
  * El id corto (los primeros 8 caracteres) evita pisar archivos de dos cargas
- * del mismo cliente en el mismo dia.
+ * del mismo cliente en el mismo dia. Lo usan el CSV y el remito.
  */
-function nombreArchivo(carga: Carga) {
+export function nombreArchivoCarga(carga: Carga, prefijo: string, extension: string) {
   const cliente = carga.cliente
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .toLowerCase();
-  return `carga_${cliente || 'sin-cliente'}_${carga.fecha}_${carga.id.slice(0, 8)}.csv`;
+  return `${prefijo}_${cliente || 'sin-cliente'}_${carga.fecha}_${carga.id.slice(0, 8)}.${extension}`;
 }
 
 /**
@@ -118,7 +118,7 @@ export async function compartirCarga(carga: Carga, tambores: Tambor[]) {
     throw new Error('Este dispositivo no permite compartir archivos.');
   }
 
-  const archivo = new File(Paths.cache, nombreArchivo(carga));
+  const archivo = new File(Paths.cache, nombreArchivoCarga(carga, 'carga', 'csv'));
   if (archivo.exists) archivo.delete();
   archivo.create();
   archivo.write(generarCsv(carga, tambores));

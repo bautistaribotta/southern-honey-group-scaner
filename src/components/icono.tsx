@@ -23,6 +23,7 @@ export const ICONOS = {
   cerrar: { ios: 'xmark', android: 'close', web: 'close' },
   check: { ios: 'checkmark', android: 'check', web: 'check' },
   cargas: { ios: 'shippingbox', android: 'inventory_2', web: 'inventory_2' },
+  documento: { ios: 'doc.text', android: 'description', web: 'description' },
 } satisfies Record<string, NombreSimbolo>;
 
 export type NombreIcono = keyof typeof ICONOS;
