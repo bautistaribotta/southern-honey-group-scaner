@@ -47,9 +47,11 @@ npx expo-doctor
 
 ## Formato del CSV
 
-Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>_<id corto>.csv` (versión 4 del formato, definido en `src/lib/csv.ts`). Si cambia, hay que actualizar también la importación del sistema web.
+Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>_<id corto>.csv` (versión 5 del formato, definido en `src/lib/csv.ts`). Si cambia, hay que actualizar también la importación del sistema web.
 
 Cada carga tiene un identificador único (`id_carga`, un UUID v4 generado en el teléfono al crearla) que va en todas sus filas. El sistema web lo usa para avisar si se intenta importar una carga que ya fue importada. La misma carga puede volver a exportarse con cambios (por ejemplo, un tambor agregado después) y llega con el mismo `id_carga`.
+
+Cada carga tiene también un número de remito propio de la app (`remito`), con el formato `ABC-00012`: tres letras del teléfono y un número que crece de a uno en ese teléfono, independiente de los remitos `T-` del sistema web. Se asigna al crear la carga, no cambia aunque se edite y no se reutiliza aunque la carga se borre. Es el mismo número que sale en el PDF del remito. Las letras salen del nombre del usuario la primera vez (inicial del nombre y dos primeras letras del apellido: `Juan Perez` → `JPE`; con una sola palabra, sus tres primeras letras: `Juan` → `JUA`) y después quedan fijas aunque cambie el nombre. La numeración es automática: el usuario no elige ni cambia nada. Si se desinstala la app se pierde la base y la numeración vuelve a empezar desde 1, y dos teléfonos con usuarios de iniciales parecidas pueden sacar las mismas letras: el sistema web tiene que rechazar un `remito` que ya importó desde otra carga.
 
 En la app, una carga exportada muestra la marca "Exportada" en el listado. Si después se modifica la carga o alguno de sus tambores, la marca se borra hasta que se vuelva a exportar.
 
@@ -62,6 +64,7 @@ En la app, una carga exportada muestra la marca "Exportada" en el listado. Si de
 | Columna | Contenido | Ejemplo |
 |---|---|---|
 | `id_carga` | Identificador único de la carga (UUID v4) | `3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34` |
+| `remito` | Número de remito de la app | `JPE-00012` |
 | `usuario` | Nombre cargado en la app | `Juan Perez` |
 | `fecha` | Fecha de la carga, `AAAA-MM-DD` | `2026-12-01` |
 | `cliente` | Cliente, texto libre | `Apicola Los Robles` |
@@ -74,9 +77,9 @@ En la app, una carga exportada muestra la marca "Exportada" en el listado. Si de
 | `peso_neto_kg` | Bruto menos tara | `289,7` |
 
 ```
-id_carga;usuario;fecha;cliente;tipo;previo_analisis;codigo;calidad;peso_bruto_kg;tara_kg;peso_neto_kg
-3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34;Juan Perez;2026-12-01;Apicola Los Robles;miel;si;7790001234567;menor_34mm;312,5;22,8;289,7
-8a1d2c3b-4e5f-4a6b-9c7d-0e1f2a3b4c5d;Juan Perez;2026-12-01;Apicola Los Robles;cera;si;1;operculo;48,3;0;48,3
+id_carga;remito;usuario;fecha;cliente;tipo;previo_analisis;codigo;calidad;peso_bruto_kg;tara_kg;peso_neto_kg
+3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34;JPE-00012;Juan Perez;2026-12-01;Apicola Los Robles;miel;si;7790001234567;menor_34mm;312,5;22,8;289,7
+8a1d2c3b-4e5f-4a6b-9c7d-0e1f2a3b4c5d;JPE-00013;Juan Perez;2026-12-01;Apicola Los Robles;cera;si;1;operculo;48,3;0;48,3
 ```
 
 ### Calidades
@@ -94,7 +97,7 @@ Cada tambor tiene una calidad, que depende del tipo de la carga. Todos los tambo
 
 Al cargar un tambor la calidad arranca vacía y hay que elegirla. Una carga no se puede exportar si algún tambor no tiene calidad (por ejemplo, los cargados antes de la versión 3, o todos los de una carga a la que se le cambió el tipo, porque sus calidades dejan de valer y se borran): la app avisa cuáles faltan y lleva a completarlos.
 
-Versiones anteriores: la 2 agregó `id_carga`; la 3 agregó `calidad`; la 4 agregó `previo_analisis` y sacó el código de barras y la tara de la cera. Al actualizar la app, las cargas de cera que ya estaban en el teléfono se convierten solas: el neto queda como peso y el código viejo como número de pesada.
+Versiones anteriores: la 2 agregó `id_carga`; la 3 agregó `calidad`; la 4 agregó `previo_analisis` y sacó el código de barras y la tara de la cera. Al actualizar la app, las cargas de cera que ya estaban en el teléfono se convierten solas: el neto queda como peso y el código viejo como número de pesada. La 5 agregó `remito`; al actualizar la app, las cargas que ya estaban en el teléfono se numeran solas en el orden en que se crearon.
 
 ## Distribución
 

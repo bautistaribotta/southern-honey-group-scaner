@@ -6,7 +6,7 @@ import { calidadDelTipo } from '@/lib/calidades';
 import { netoDe } from '@/lib/kilos';
 
 /*
- * Formato del CSV (version 4). Si se cambia, hay que actualizar tambien la
+ * Formato del CSV (version 5). Si se cambia, hay que actualizar tambien la
  * importacion del sistema web y la seccion "Formato del CSV" del README.
  *
  * - Codificacion UTF-8 con BOM, para que Excel muestre bien las tildes.
@@ -17,6 +17,9 @@ import { netoDe } from '@/lib/kilos';
  * - fecha en AAAA-MM-DD; kilos sin separador de miles, hasta 2 decimales.
  * - id_carga identifica la carga en cualquier telefono (UUID v4 generado al
  *   crearla). El sistema web lo usa para avisar si un CSV ya fue importado.
+ * - remito es el numero de remito de la app (ABC-00012, ver
+ *   src/lib/numero-remito.ts): el mismo que sale en el PDF. Es de la carga: se
+ *   repite igual en todas las filas.
  * - calidad lleva el codigo de src/lib/calidades.ts (no el texto a mostrar) y
  *   tiene que corresponder al tipo de la carga. El sistema web la usa para
  *   saber a que articulo sumar los kilos.
@@ -31,9 +34,11 @@ import { netoDe } from '@/lib/kilos';
  * rechaza los CSV sin esa columna.
  * Version 4: se agrego la columna previo_analisis despues de tipo, y la cera
  * pasa a ir sin codigo de barras ni tara.
+ * Version 5: se agrego la columna remito despues de id_carga.
  */
 export const COLUMNAS_CSV = [
   'id_carga',
+  'remito',
   'usuario',
   'fecha',
   'cliente',
@@ -75,6 +80,7 @@ export function generarCsv(carga: Carga, tambores: Tambor[]) {
   const filas = tambores.map((tambor) =>
     [
       carga.id,
+      carga.remito,
       carga.usuario,
       carga.fecha,
       carga.cliente,

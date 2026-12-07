@@ -80,8 +80,7 @@ export function kilosRemito(kilos: number) {
 export function datosRemitoDeCarga(carga: Carga, tambores: Tambor[]): DatosRemito {
   const etiqueta = carga.tipo === 'cera' ? 'Pesada' : 'Tambor';
   return {
-    // La app no numera los remitos: el numero lo asigna el sistema web al importar
-    numero: '',
+    numero: carga.remito,
     fecha: carga.fecha,
     nombre: carga.cliente,
     observaciones:

@@ -270,6 +270,7 @@ function Resumen({ carga }: { carga: CargaResumen }) {
           ? 'Previo a análisis de laboratorio'
           : 'Con análisis de laboratorio'}
       </Text>
+      <Text style={styles.usuario}>Remito {carga.remito}</Text>
       <Text style={styles.usuario}>Cargado por {carga.usuario}</Text>
       <Text style={styles.usuario}>
         {carga.exportada_en

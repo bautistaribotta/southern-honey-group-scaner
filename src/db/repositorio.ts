@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { CodigoCalidad } from '@/lib/calidades';
 import { netoDe } from '@/lib/kilos';
+import { formatearNumeroRemito, letrasDeNombre } from '@/lib/numero-remito';
 
 export type TipoCarga = 'miel' | 'cera';
 
@@ -17,6 +18,8 @@ export type Carga = {
   exportada_en: string | null;
   /** 1: la calidad se cargo antes del analisis de laboratorio (por defecto). 0: ya analizada. */
   previo_analisis: number;
+  /** Numero de remito de la app (ABC-00012), asignado al crearla. Ver src/lib/numero-remito.ts. */
+  remito: string;
 };
 
 export type CargaResumen = Carga & {
@@ -70,6 +73,40 @@ export async function guardarUsuario(db: SQLiteDatabase, nombre: string) {
   );
 }
 
+/* ---- Numeracion de remitos ---- */
+
+/** Letras del telefono y proximo numero a asignar. letras es null si todavia no se numero nada. */
+type Numeracion = { letras: string | null; proximo: number };
+
+async function obtenerNumeracion(db: SQLiteDatabase): Promise<Numeracion> {
+  const filas = await db.getAllAsync<{ clave: string; valor: string }>(
+    "SELECT clave, valor FROM ajustes WHERE clave IN ('remito_letras', 'remito_proximo')"
+  );
+  const valor = (clave: string) => filas.find((fila) => fila.clave === clave)?.valor;
+  return { letras: valor('remito_letras') ?? null, proximo: Number(valor('remito_proximo') ?? 1) };
+}
+
+async function guardarNumeracion(db: SQLiteDatabase, letras: string, proximo: number) {
+  await db.runAsync(
+    `INSERT INTO ajustes (clave, valor) VALUES ('remito_letras', ?), ('remito_proximo', ?)
+     ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor`,
+    letras,
+    String(proximo)
+  );
+}
+
+/**
+ * Toma el proximo numero de remito y avanza el contador. Si el telefono
+ * todavia no tiene letras, salen del nombre del usuario. Va dentro de la
+ * transaccion que crea la carga.
+ */
+async function tomarNumeroRemito(db: SQLiteDatabase, usuario: string) {
+  const { letras, proximo } = await obtenerNumeracion(db);
+  const propias = letras ?? letrasDeNombre(usuario);
+  await guardarNumeracion(db, propias, proximo + 1);
+  return formatearNumeroRemito(propias, proximo);
+}
+
 /* ---- Cargas ---- */
 
 const SELECT_RESUMEN = `
@@ -102,16 +139,20 @@ export async function crearCarga(
   }
 ): Promise<string> {
   const id = randomUUID();
-  await db.runAsync(
-    'INSERT INTO cargas (id, fecha, cliente, tipo, usuario, previo_analisis, creada_en) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    id,
-    datos.fecha,
-    datos.cliente,
-    datos.tipo,
-    datos.usuario,
-    datos.previo_analisis,
-    ahora()
-  );
+  await db.withTransactionAsync(async () => {
+    const remito = await tomarNumeroRemito(db, datos.usuario);
+    await db.runAsync(
+      'INSERT INTO cargas (id, fecha, cliente, tipo, usuario, previo_analisis, remito, creada_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id,
+      datos.fecha,
+      datos.cliente,
+      datos.tipo,
+      datos.usuario,
+      datos.previo_analisis,
+      remito,
+      ahora()
+    );
+  });
   return id;
 }
 

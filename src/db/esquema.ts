@@ -1,6 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const VERSION_ACTUAL = 4;
+import { formatearNumeroRemito, letrasDeNombre } from '@/lib/numero-remito';
+
+const VERSION_ACTUAL = 5;
 
 /**
  * Crea o actualiza las tablas usando PRAGMA user_version como numero de
@@ -78,5 +80,55 @@ export async function migrarBase(db: SQLiteDatabase) {
     version = 4;
   }
 
+  if (version === 4) {
+    await migrarNumeroRemito(db);
+    version = 5;
+  }
+
   await db.execAsync(`PRAGMA user_version = ${VERSION_ACTUAL}`);
+}
+
+/**
+ * Version 5: numero de remito de la app en cada carga (src/lib/numero-remito.ts).
+ * Las cargas que ya estaban en el telefono se numeran en el orden en que se
+ * crearon, con las letras del usuario guardado, y el contador queda en el
+ * siguiente. Va en una transaccion junto con el cambio de version: si la app
+ * se cierra a la mitad, la proxima vez se hace todo de nuevo.
+ */
+async function migrarNumeroRemito(db: SQLiteDatabase) {
+  await db.withTransactionAsync(async () => {
+    await db.execAsync(`
+      ALTER TABLE cargas ADD COLUMN remito TEXT;
+      CREATE UNIQUE INDEX cargas_por_remito ON cargas (remito);
+    `);
+
+    const cargas = await db.getAllAsync<{ id: string; usuario: string }>(
+      'SELECT id, usuario FROM cargas ORDER BY creada_en ASC, id ASC'
+    );
+    const usuario = await db.getFirstAsync<{ valor: string }>(
+      "SELECT valor FROM ajustes WHERE clave = 'usuario'"
+    );
+    // Sin usuario ni cargas (app recien instalada) las letras se definen con la primera carga
+    const nombre = usuario?.valor ?? cargas[0]?.usuario;
+    if (nombre === undefined) {
+      await db.execAsync('PRAGMA user_version = 5');
+      return;
+    }
+
+    const letras = letrasDeNombre(nombre);
+    for (const [indice, carga] of cargas.entries()) {
+      await db.runAsync(
+        'UPDATE cargas SET remito = ? WHERE id = ?',
+        formatearNumeroRemito(letras, indice + 1),
+        carga.id
+      );
+    }
+    await db.runAsync(
+      `INSERT INTO ajustes (clave, valor) VALUES ('remito_letras', ?), ('remito_proximo', ?)
+       ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor`,
+      letras,
+      String(cargas.length + 1)
+    );
+    await db.execAsync('PRAGMA user_version = 5');
+  });
 }
