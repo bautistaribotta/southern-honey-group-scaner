@@ -19,6 +19,10 @@ const config: ExpoConfig = {
   name: 'SHG Scaner',
   slug: 'southern-honey-group-scaner',
   version: '1.0.0',
+  // EAS Update: el JavaScript nuevo llega sin build a las builds con el mismo
+  // codigo nativo. La huella (fingerprint) cambia sola cuando cambia lo nativo.
+  runtimeVersion: { policy: 'fingerprint' },
+  updates: { url: 'https://u.expo.dev/498b9045-e80e-4f8d-8766-1afd6101738e' },
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: 'southernhoneygroupscaner',
