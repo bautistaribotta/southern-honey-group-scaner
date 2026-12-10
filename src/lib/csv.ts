@@ -4,9 +4,10 @@ import * as Sharing from 'expo-sharing';
 import type { Carga, Tambor } from '@/db/repositorio';
 import { calidadDelTipo } from '@/lib/calidades';
 import { netoDe } from '@/lib/kilos';
+import type { Precios } from '@/lib/precios';
 
 /*
- * Formato del CSV (version 5). Si se cambia, hay que actualizar tambien la
+ * Formato del CSV (version 6). Si se cambia, hay que actualizar tambien la
  * importacion del sistema web y la seccion "Formato del CSV" del README.
  *
  * - Codificacion UTF-8 con BOM, para que Excel muestre bien las tildes.
@@ -28,6 +29,10 @@ import { netoDe } from '@/lib/kilos';
  *   en todas las filas.
  * - En la cera no hay codigo de barras ni tara: codigo es el numero de pesada
  *   (1, 2, 3...), tara_kg es 0 y peso_bruto_kg y peso_neto_kg son el peso.
+ * - entrega es el dinero ya entregado al cliente, en pesos; vacia si no hubo.
+ *   Es de la carga: se repite igual en todas las filas.
+ * - precio_kg es el precio por kilo de la calidad del tambor, en pesos; vacio
+ *   si no se cargo. Todos los tambores de una calidad llevan el mismo.
  *
  * Version 2: se agrego la columna id_carga al principio.
  * Version 3: se agrego la columna calidad despues de codigo. El sistema web
@@ -35,6 +40,8 @@ import { netoDe } from '@/lib/kilos';
  * Version 4: se agrego la columna previo_analisis despues de tipo, y la cera
  * pasa a ir sin codigo de barras ni tara.
  * Version 5: se agrego la columna remito despues de id_carga.
+ * Version 6: se agregaron entrega despues de previo_analisis y precio_kg al
+ * final.
  */
 export const COLUMNAS_CSV = [
   'id_carga',
@@ -44,11 +51,13 @@ export const COLUMNAS_CSV = [
   'cliente',
   'tipo',
   'previo_analisis',
+  'entrega',
   'codigo',
   'calidad',
   'peso_bruto_kg',
   'tara_kg',
   'peso_neto_kg',
+  'precio_kg',
 ] as const;
 
 const SEPARADOR = ';';
@@ -58,19 +67,25 @@ function celda(valor: string) {
   return /[;"\r\n]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor;
 }
 
-function kilos(valor: number) {
+/** Kilos o pesos: coma decimal, sin separador de miles. */
+function numero(valor: number) {
   return String(valor).replace('.', ',');
 }
 
 /**
  * Tambores que no se pueden exportar porque no tienen una calidad valida para
- * el tipo de la carga (cargados antes de la version 3, o despues de cambiar el tipo).
+ * el tipo de la carga (cargados antes de la version 3).
  */
 export function tamboresSinCalidad(carga: Pick<Carga, 'tipo'>, tambores: Tambor[]) {
   return tambores.filter((tambor) => !calidadDelTipo(carga.tipo, tambor.calidad));
 }
 
-export function generarCsv(carga: Carga, tambores: Tambor[]) {
+function precioDe(tambor: Tambor, precios: Precios) {
+  const precio = tambor.calidad ? precios[tambor.calidad] : undefined;
+  return precio === undefined ? '' : numero(precio);
+}
+
+export function generarCsv(carga: Carga, tambores: Tambor[], precios: Precios) {
   // La pantalla ya lo impide; esto evita mandar al sistema web un CSV que rechazaria
   const faltantes = tamboresSinCalidad(carga, tambores);
   if (faltantes.length > 0) {
@@ -86,11 +101,13 @@ export function generarCsv(carga: Carga, tambores: Tambor[]) {
       carga.cliente,
       carga.tipo,
       carga.previo_analisis === 1 ? 'si' : 'no',
+      carga.entrega ? numero(carga.entrega) : '',
       tambor.codigo,
       tambor.calidad ?? '',
-      kilos(tambor.bruto),
-      kilos(tambor.tara),
-      kilos(netoDe(tambor.bruto, tambor.tara)),
+      numero(tambor.bruto),
+      numero(tambor.tara),
+      numero(netoDe(tambor.bruto, tambor.tara)),
+      precioDe(tambor, precios),
     ]
       .map(celda)
       .join(SEPARADOR)
@@ -119,7 +136,7 @@ export function nombreArchivoCarga(carga: Carga, prefijo: string, extension: str
  * sistema (WhatsApp, mail, Archivos, Drive, etc.). Termina cuando se cierra el
  * menu: el sistema no avisa si el usuario cancelo o si eligio a donde mandarlo.
  */
-export async function compartirCarga(carga: Carga, tambores: Tambor[]) {
+export async function compartirCarga(carga: Carga, tambores: Tambor[], precios: Precios) {
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error('Este dispositivo no permite compartir archivos.');
   }
@@ -127,7 +144,7 @@ export async function compartirCarga(carga: Carga, tambores: Tambor[]) {
   const archivo = new File(Paths.cache, nombreArchivoCarga(carga, 'carga', 'csv'));
   if (archivo.exists) archivo.delete();
   archivo.create();
-  archivo.write(generarCsv(carga, tambores));
+  archivo.write(generarCsv(carga, tambores, precios));
 
   await Sharing.shareAsync(archivo.uri, {
     mimeType: 'text/csv',

@@ -8,7 +8,7 @@ import { Campo } from '@/components/campo';
 import { CampoFecha } from '@/components/campo-fecha';
 import { Casilla } from '@/components/casilla';
 import type { NombreIcono } from '@/components/icono';
-import { SelectorTipo } from '@/components/tipo-carga';
+import { PildoraTipo, SelectorTipo } from '@/components/tipo-carga';
 import { Colors, FontFamily, FontSize, Radius, Shadow } from '@/constants/theme';
 import { clientesUsados, type Carga, type TipoCarga } from '@/db/repositorio';
 import { fechaHoy } from '@/lib/fechas';
@@ -158,7 +158,14 @@ export function FormCarga({ inicial, tituloBoton, iconoBoton, onGuardar, childre
 
       <View style={styles.grupo}>
         <Text style={styles.etiqueta}>Tipo</Text>
-        <SelectorTipo valor={tipo} onCambiar={setTipo} />
+        {inicial ? (
+          <View style={styles.tipoFijo}>
+            <PildoraTipo tipo={tipo} />
+            <Text style={styles.ayuda}>No se puede cambiar.</Text>
+          </View>
+        ) : (
+          <SelectorTipo valor={tipo} onCambiar={setTipo} />
+        )}
       </View>
 
       <Casilla
@@ -196,6 +203,16 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.semibold,
     fontSize: FontSize.sm,
     color: c.textBody,
+  },
+  tipoFijo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  ayuda: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.sm,
+    color: c.textMuted,
   },
   grupoCliente: {
     // La lista desplegable tiene que quedar encima de los campos que siguen

@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { formatearNumeroRemito, letrasDeNombre } from '@/lib/numero-remito';
 
-const VERSION_ACTUAL = 5;
+const VERSION_ACTUAL = 6;
 
 /**
  * Crea o actualiza las tablas usando PRAGMA user_version como numero de
@@ -85,6 +85,11 @@ export async function migrarBase(db: SQLiteDatabase) {
     version = 5;
   }
 
+  if (version === 5) {
+    await migrarPrecios(db);
+    version = 6;
+  }
+
   await db.execAsync(`PRAGMA user_version = ${VERSION_ACTUAL}`);
 }
 
@@ -130,5 +135,28 @@ async function migrarNumeroRemito(db: SQLiteDatabase) {
       String(cargas.length + 1)
     );
     await db.execAsync('PRAGMA user_version = 5');
+  });
+}
+
+/**
+ * Version 6: precio por kilo de cada calidad de la carga y dinero entregado
+ * (src/lib/precios.ts). Los dos opcionales: sin fila en precios o con entrega
+ * NULL, no se cargo. En una transaccion junto con el cambio de version, porque
+ * ALTER TABLE fallaria si se repitiera despues de un corte.
+ */
+async function migrarPrecios(db: SQLiteDatabase) {
+  await db.withTransactionAsync(async () => {
+    await db.execAsync(`
+      ALTER TABLE cargas ADD COLUMN entrega REAL;
+
+      CREATE TABLE precios (
+        carga_id TEXT NOT NULL REFERENCES cargas (id) ON DELETE CASCADE,
+        calidad TEXT NOT NULL,
+        precio REAL NOT NULL,
+        PRIMARY KEY (carga_id, calidad)
+      );
+
+      PRAGMA user_version = 6;
+    `);
   });
 }

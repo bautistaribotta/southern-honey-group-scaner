@@ -102,6 +102,10 @@ function Navegacion() {
             options={{ title: 'Editar carga', presentation: 'modal' }}
           />
           <Stack.Screen
+            name="carga/[id]/pago"
+            options={{ title: 'Precio y pago', presentation: 'modal' }}
+          />
+          <Stack.Screen
             name="carga/[id]/escanear"
             options={{ headerShown: false, presentation: 'fullScreenModal' }}
           />

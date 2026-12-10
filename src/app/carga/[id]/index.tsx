@@ -15,6 +15,7 @@ import {
   marcarExportada,
   netoTotal,
   obtenerCarga,
+  obtenerPrecios,
   type CargaResumen,
   type Tambor,
 } from '@/db/repositorio';
@@ -22,7 +23,15 @@ import { CALIDADES, tituloCalidad } from '@/lib/calidades';
 import { compartirRemito } from '@/lib/compartir-remito';
 import { compartirCarga, tamboresSinCalidad } from '@/lib/csv';
 import { formatearFecha, formatearFechaHora } from '@/lib/fechas';
-import { formatearKilos, netoDe } from '@/lib/kilos';
+import { formatearKilos, netoDe, redondear } from '@/lib/kilos';
+import { formatearPesos } from '@/lib/pesos';
+import {
+  estadoPago,
+  gruposPorCalidad,
+  TITULO_ESTADO_PAGO,
+  totalCarga,
+  type Precios,
+} from '@/lib/precios';
 
 const c = Colors.light;
 
@@ -40,15 +49,19 @@ export default function DetalleCarga() {
   const insets = useSafeAreaInsets();
   const [carga, setCarga] = useState<CargaResumen | null>(null);
   const [tambores, setTambores] = useState<Tambor[]>([]);
+  const [precios, setPrecios] = useState<Precios>({});
   const [exportando, setExportando] = useState(false);
   const [generandoRemito, setGenerandoRemito] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([obtenerCarga(db, id), listarTambores(db, id)]).then(([datos, lista]) => {
-        setCarga(datos);
-        setTambores(lista);
-      });
+      Promise.all([obtenerCarga(db, id), listarTambores(db, id), obtenerPrecios(db, id)]).then(
+        ([datos, lista, preciosGuardados]) => {
+          setCarga(datos);
+          setTambores(lista);
+          setPrecios(preciosGuardados);
+        }
+      );
     }, [db, id])
   );
 
@@ -56,7 +69,24 @@ export default function DetalleCarga() {
     router.push({ pathname: '/carga/[id]/tambor/[tamborId]', params: { id, tamborId } });
   }
 
-  async function exportar() {
+  function abrirPago() {
+    router.push({ pathname: '/carga/[id]/pago', params: { id } });
+  }
+
+  /** Los precios son opcionales: si faltan se avisa, y se puede seguir igual. */
+  function avisarSinPrecio(consecuencia: string, seguir: () => void) {
+    if (totalCarga(tambores, precios) !== null) {
+      seguir();
+      return;
+    }
+    Alert.alert('Faltan precios', consecuencia, [
+      { text: 'Cargar precios', onPress: abrirPago },
+      { text: 'Seguir sin precio', onPress: seguir },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  }
+
+  function exportar() {
     if (!carga) return;
 
     // El sistema web rechaza los tambores sin calidad: se completan antes
@@ -76,9 +106,32 @@ export default function DetalleCarga() {
       return;
     }
 
+    // Si se borraron tambores despues de cargar la entrega, puede haber quedado de mas
+    const total = totalCarga(tambores, precios);
+    const entrega = carga.entrega ?? 0;
+    if (total !== null && entrega > total) {
+      Alert.alert(
+        'Revisá la entrega de dinero',
+        `La entrega (${formatearPesos(entrega)}) es mayor que el total de la carga (${formatearPesos(total)}).`,
+        [
+          { text: 'Ahora no', style: 'cancel' },
+          { text: 'Corregir', onPress: abrirPago },
+        ]
+      );
+      return;
+    }
+
+    avisarSinPrecio(
+      'No están los precios de toda la carga. Se puede exportar igual y completarlos al importarla en la computadora.',
+      exportarCsv
+    );
+  }
+
+  async function exportarCsv() {
+    if (!carga) return;
     setExportando(true);
     try {
-      await compartirCarga(carga, tambores);
+      await compartirCarga(carga, tambores, precios);
       await marcarExportada(db, carga.id);
       setCarga(await obtenerCarga(db, carga.id));
     } catch (error) {
@@ -88,11 +141,18 @@ export default function DetalleCarga() {
     }
   }
 
-  async function remito() {
+  function remito() {
+    avisarSinPrecio(
+      'No están los precios de toda la carga. El remito va a salir sin importes.',
+      generarRemito
+    );
+  }
+
+  async function generarRemito() {
     if (!carga) return;
     setGenerandoRemito(true);
     try {
-      await compartirRemito(carga, tambores);
+      await compartirRemito(carga, tambores, precios);
     } catch (error) {
       Alert.alert(
         'No se pudo generar el remito',
@@ -143,6 +203,14 @@ export default function DetalleCarga() {
               <AvisoFaltantes
                 cantidad={faltantes.length}
                 onCompletar={() => abrirTambor(faltantes[0].id)}
+              />
+            )}
+            {tambores.length > 0 && (
+              <ResumenPago
+                carga={carga}
+                tambores={tambores}
+                precios={precios}
+                onAbrir={abrirPago}
               />
             )}
             <View style={[styles.fila, styles.filaEncabezado]}>
@@ -278,6 +346,59 @@ function Resumen({ carga }: { carga: CargaResumen }) {
           : 'Sin exportar, o con cambios desde la última exportación'}
       </Text>
     </View>
+  );
+}
+
+/** Total, entrega y saldo de la carga; toda la tarjeta abre la pantalla de precio y pago. */
+function ResumenPago({
+  carga,
+  tambores,
+  precios,
+  onAbrir,
+}: {
+  carga: CargaResumen;
+  tambores: Tambor[];
+  precios: Precios;
+  onAbrir: () => void;
+}) {
+  const total = totalCarga(tambores, precios);
+  const entrega = carga.entrega ?? 0;
+  const faltan = gruposPorCalidad(carga.tipo, tambores, precios).filter(
+    (grupo) => grupo.importe === null
+  ).length;
+
+  return (
+    <Pressable
+      onPress={onAbrir}
+      accessibilityRole="button"
+      accessibilityHint="Cargar el precio por kilo y la entrega de dinero"
+      style={({ pressed }) => [styles.pago, pressed && styles.pagoPresionado]}>
+      <Icono nombre="pago" color={c.brandSecondary} />
+      <View style={styles.pagoTextos}>
+        <Text style={styles.pagoTitulo}>Precio y pago</Text>
+        <Text style={styles.pagoDetalle}>
+          {total !== null
+            ? `Total ${formatearPesos(total)}`
+            : faltan === 1
+              ? 'Falta cargar 1 precio'
+              : faltan > 1
+                ? `Falta cargar ${faltan} precios`
+                : 'Sin precio'}
+        </Text>
+        <Text style={styles.pagoDetalle}>
+          {entrega > 0 ? `Entrega ${formatearPesos(entrega)}` : 'Sin entrega de dinero'}
+        </Text>
+        {total !== null && entrega > 0 && entrega < total && (
+          <Text style={styles.pagoDetalle}>
+            Saldo {formatearPesos(redondear(total - entrega))}
+          </Text>
+        )}
+        {total !== null && (
+          <Text style={styles.pagoEstado}>{TITULO_ESTADO_PAGO[estadoPago(total, entrega)]}</Text>
+        )}
+      </View>
+      <Icono nombre="flecha" color={c.iconSubtle} tamanio={18} />
+    </Pressable>
   );
 }
 
@@ -507,6 +628,41 @@ const styles = StyleSheet.create({
   calidadFaltante: {
     fontFamily: FontFamily.semibold,
     color: c.danger,
+  },
+  pago: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 16,
+    marginBottom: 16,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: c.borderSubtle,
+    backgroundColor: c.surfaceCard,
+    ...Shadow.xs,
+  },
+  pagoPresionado: {
+    backgroundColor: c.surfaceHover,
+  },
+  pagoTextos: {
+    flex: 1,
+    gap: 2,
+  },
+  pagoTitulo: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.base,
+    color: c.textStrong,
+  },
+  pagoDetalle: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.sm,
+    color: c.textBody,
+    fontVariant: ['tabular-nums'],
+  },
+  pagoEstado: {
+    fontFamily: FontFamily.semibold,
+    fontSize: FontSize.sm,
+    color: c.brandSecondary,
   },
   aviso: {
     gap: 4,

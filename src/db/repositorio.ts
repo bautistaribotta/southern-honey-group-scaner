@@ -4,6 +4,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { CodigoCalidad } from '@/lib/calidades';
 import { netoDe } from '@/lib/kilos';
 import { formatearNumeroRemito, letrasDeNombre } from '@/lib/numero-remito';
+import type { Precios } from '@/lib/precios';
 
 export type TipoCarga = 'miel' | 'cera';
 
@@ -20,6 +21,8 @@ export type Carga = {
   previo_analisis: number;
   /** Numero de remito de la app (ABC-00012), asignado al crearla. Ver src/lib/numero-remito.ts. */
   remito: string;
+  /** Dinero entregado al cliente al hacer la carga. null si no hubo entrega. */
+  entrega: number | null;
 };
 
 export type CargaResumen = Carga & {
@@ -157,36 +160,20 @@ export async function crearCarga(
 }
 
 /**
- * Cambia fecha, cliente, tipo y previo a analisis. El usuario queda el de quien
- * creo la carga. Si cambia el tipo, las calidades de los tambores dejan de valer
- * (son de miel o de cera) y se borran: hay que volver a elegirlas antes de
- * exportar. Si pasa a cera, ademas el neto de cada tambor queda como peso y la
- * tara en 0, porque la cera no lleva tara.
+ * Cambia fecha, cliente y previo a analisis. El usuario queda el de quien creo
+ * la carga, y el tipo (miel o cera) no se puede cambiar: de el dependen las
+ * calidades, la tara y los precios.
  */
 export async function actualizarCarga(
   db: SQLiteDatabase,
   id: string,
-  datos: Pick<Carga, 'fecha' | 'cliente' | 'tipo' | 'previo_analisis'>
+  datos: Pick<Carga, 'fecha' | 'cliente' | 'previo_analisis'>
 ) {
   await db.withTransactionAsync(async () => {
-    const anterior = await db.getFirstAsync<{ tipo: TipoCarga }>(
-      'SELECT tipo FROM cargas WHERE id = ?',
-      id
-    );
-    if (anterior && anterior.tipo !== datos.tipo) {
-      await db.runAsync('UPDATE tambores SET calidad = NULL WHERE carga_id = ?', id);
-      if (datos.tipo === 'cera') {
-        await db.runAsync(
-          'UPDATE tambores SET bruto = ROUND(bruto - tara, 2), tara = 0 WHERE carga_id = ?',
-          id
-        );
-      }
-    }
     await db.runAsync(
-      'UPDATE cargas SET fecha = ?, cliente = ?, tipo = ?, previo_analisis = ? WHERE id = ?',
+      'UPDATE cargas SET fecha = ?, cliente = ?, previo_analisis = ? WHERE id = ?',
       datos.fecha,
       datos.cliente,
-      datos.tipo,
       datos.previo_analisis,
       id
     );
@@ -194,14 +181,39 @@ export async function actualizarCarga(
   });
 }
 
-/** Cuantos tambores de la carga ya tienen calidad (para avisar antes de cambiar el tipo). */
-export async function contarTamboresConCalidad(db: SQLiteDatabase, cargaId: string) {
-  const fila = await db.getFirstAsync<{ cantidad: number }>(
-    'SELECT COUNT(*) AS cantidad FROM tambores WHERE carga_id = ? AND calidad IS NOT NULL',
+/* ---- Precios y entrega de dinero ---- */
+
+export async function obtenerPrecios(db: SQLiteDatabase, cargaId: string): Promise<Precios> {
+  const filas = await db.getAllAsync<{ calidad: CodigoCalidad; precio: number }>(
+    'SELECT calidad, precio FROM precios WHERE carga_id = ?',
     cargaId
   );
-  return fila?.cantidad ?? 0;
+  return Object.fromEntries(filas.map((fila) => [fila.calidad, fila.precio]));
 }
+
+/** Guarda los precios por kilo de la carga (reemplaza los que tenia) y la entrega de dinero. */
+export async function guardarPrecios(
+  db: SQLiteDatabase,
+  cargaId: string,
+  precios: Precios,
+  entrega: number | null
+) {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM precios WHERE carga_id = ?', cargaId);
+    for (const [calidad, precio] of Object.entries(precios)) {
+      await db.runAsync(
+        'INSERT INTO precios (carga_id, calidad, precio) VALUES (?, ?, ?)',
+        cargaId,
+        calidad,
+        precio
+      );
+    }
+    await db.runAsync('UPDATE cargas SET entrega = ? WHERE id = ?', entrega, cargaId);
+    await desmarcarExportada(db, cargaId);
+  });
+}
+
+/* ---- Exportacion y borrado ---- */
 
 /** Registra que la carga se acaba de exportar a CSV. */
 export async function marcarExportada(db: SQLiteDatabase, id: string) {

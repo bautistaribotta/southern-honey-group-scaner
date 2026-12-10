@@ -5,10 +5,12 @@ App mobile (iOS y Android) para registrar tambores de miel y cera en el campo. F
 ## Qué hace
 
 1. La primera vez pide el nombre de quien carga, que queda registrado en cada carga.
-2. Se crea una **carga** con fecha, cliente, tipo (miel o cera) y la marca **previo a análisis de laboratorio**, que viene marcada por defecto porque casi siempre la calidad se carga antes del análisis.
+2. Se crea una **carga** con fecha, cliente, tipo (miel o cera, que después no se puede cambiar) y la marca **previo a análisis de laboratorio**, que viene marcada por defecto porque casi siempre la calidad se carga antes del análisis.
 3. En la miel se **escanea** el código de barras de cada tambor con la cámara y se cargan la calidad, el peso bruto y la tara; la app calcula el neto. La cera no tiene código de barras ni tara: se cargan **pesadas** seguidas (numeradas 1, 2, 3...) con su calidad y un solo peso.
 4. En el detalle de la carga se ven los tambores (o pesadas) con sus totales, y se pueden editar o eliminar tanto los tambores como la carga.
-5. La carga se **exporta a CSV** (queda marcada como "Exportada") para importarla en el sistema web de Southern Honey Group (formato más abajo).
+5. En **Precio y pago** se carga el precio por kilo de cada calidad y, si se entregó dinero al cliente, cuánto. Los dos son opcionales: los precios que falten se piden al importar la carga en el sistema web.
+6. El **remito** en PDF lleva, si están todos los precios, el importe de cada tambor y el total, la entrega y el saldo. Con más de 12 tambores sale en varias hojas con el mismo número.
+7. La carga se **exporta a CSV** (queda marcada como "Exportada") para importarla en el sistema web de Southern Honey Group (formato más abajo).
 
 La sincronización automática con el sistema web todavía no está implementada.
 
@@ -47,7 +49,7 @@ npx expo-doctor
 
 ## Formato del CSV
 
-Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>_<id corto>.csv` (versión 5 del formato, definido en `src/lib/csv.ts`). Si cambia, hay que actualizar también la importación del sistema web.
+Cada carga se exporta como un archivo `carga_<cliente>_<AAAA-MM-DD>_<id corto>.csv` (versión 6 del formato, definido en `src/lib/csv.ts`). Si cambia, hay que actualizar también la importación del sistema web.
 
 Cada carga tiene un identificador único (`id_carga`, un UUID v4 generado en el teléfono al crearla) que va en todas sus filas. El sistema web lo usa para avisar si se intenta importar una carga que ya fue importada. La misma carga puede volver a exportarse con cambios (por ejemplo, un tambor agregado después) y llega con el mismo `id_carga`.
 
@@ -70,16 +72,18 @@ En la app, una carga exportada muestra la marca "Exportada" en el listado. Si de
 | `cliente` | Cliente, texto libre | `Apicola Los Robles` |
 | `tipo` | `miel` o `cera` | `cera` |
 | `previo_analisis` | `si` si la calidad se cargó antes del análisis de laboratorio, `no` si ya estaba analizada | `si` |
+| `entrega` | Dinero entregado al cliente, en pesos (vacío si no hubo); igual en todas las filas | `500000` |
 | `codigo` | Código de barras del tambor (en la cera, número de pesada) | `7790001234567` |
 | `calidad` | Código de la calidad del tambor (ver tabla de abajo) | `menor_34mm` |
 | `peso_bruto_kg` | Peso bruto en kilos | `312,5` |
 | `tara_kg` | Tara en kilos (0 en la cera) | `22,8` |
 | `peso_neto_kg` | Bruto menos tara | `289,7` |
+| `precio_kg` | Precio por kilo de la calidad, en pesos (vacío si no se cargó); igual en todos los tambores de esa calidad | `1500,5` |
 
 ```
-id_carga;remito;usuario;fecha;cliente;tipo;previo_analisis;codigo;calidad;peso_bruto_kg;tara_kg;peso_neto_kg
-3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34;JPE-00012;Juan Perez;2026-12-01;Apicola Los Robles;miel;si;7790001234567;menor_34mm;312,5;22,8;289,7
-8a1d2c3b-4e5f-4a6b-9c7d-0e1f2a3b4c5d;JPE-00013;Juan Perez;2026-12-01;Apicola Los Robles;cera;si;1;operculo;48,3;0;48,3
+id_carga;remito;usuario;fecha;cliente;tipo;previo_analisis;entrega;codigo;calidad;peso_bruto_kg;tara_kg;peso_neto_kg;precio_kg
+3f6c1e2a-9b4d-4c1f-8a7e-2d5b9c0e1f34;JPE-00012;Juan Perez;2026-12-01;Apicola Los Robles;miel;si;500000;7790001234567;menor_34mm;312,5;22,8;289,7;1500,5
+8a1d2c3b-4e5f-4a6b-9c7d-0e1f2a3b4c5d;JPE-00013;Juan Perez;2026-12-01;Apicola Los Robles;cera;si;;1;operculo;48,3;0;48,3;
 ```
 
 ### Calidades
@@ -95,9 +99,9 @@ Cada tambor tiene una calidad, que depende del tipo de la carga. Todos los tambo
 | cera | `recupero` | Cera Recupero |
 | cera | `borra_operculo` | Borra de opérculo |
 
-Al cargar un tambor la calidad arranca vacía y hay que elegirla. Una carga no se puede exportar si algún tambor no tiene calidad (por ejemplo, los cargados antes de la versión 3, o todos los de una carga a la que se le cambió el tipo, porque sus calidades dejan de valer y se borran): la app avisa cuáles faltan y lleva a completarlos.
+Al cargar un tambor la calidad arranca vacía y hay que elegirla. Una carga no se puede exportar si algún tambor no tiene calidad (por ejemplo, los cargados antes de la versión 3): la app avisa cuáles faltan y lleva a completarlos.
 
-Versiones anteriores: la 2 agregó `id_carga`; la 3 agregó `calidad`; la 4 agregó `previo_analisis` y sacó el código de barras y la tara de la cera. Al actualizar la app, las cargas de cera que ya estaban en el teléfono se convierten solas: el neto queda como peso y el código viejo como número de pesada. La 5 agregó `remito`; al actualizar la app, las cargas que ya estaban en el teléfono se numeran solas en el orden en que se crearon.
+Versiones anteriores: la 2 agregó `id_carga`; la 3 agregó `calidad`; la 4 agregó `previo_analisis` y sacó el código de barras y la tara de la cera. Al actualizar la app, las cargas de cera que ya estaban en el teléfono se convierten solas: el neto queda como peso y el código viejo como número de pesada. La 5 agregó `remito`; al actualizar la app, las cargas que ya estaban en el teléfono se numeran solas en el orden en que se crearon. La 6 agregó `entrega` y `precio_kg`; el sistema web sigue aceptando la 5.
 
 ## Distribución
 

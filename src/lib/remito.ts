@@ -2,7 +2,9 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB }
 
 import { Paleta } from '@/constants/theme';
 import type { Carga, Tambor } from '@/db/repositorio';
-import { netoDe } from '@/lib/kilos';
+import { netoDe, redondear } from '@/lib/kilos';
+import { formatearPesos } from '@/lib/pesos';
+import { importeTambor, totalCarga, type Precios } from '@/lib/precios';
 
 /*
  * Remito de una carga en PDF. Es una copia del Remito de main/pdf_services.py
@@ -11,7 +13,9 @@ import { netoDe } from '@/lib/kilos';
  * aca. Si cambia el remito alla, se copia el cambio aca.
  *
  * Original y duplicado van lado a lado en un A4 apaisado. Como el remito de
- * cargas de tambores de la web, no lleva importes ni datos de la empresa.
+ * cargas de tambores de la web, lleva el importe de cada tambor y al pie el
+ * total, la entrega y el saldo, solo si estan todos los precios: con alguno
+ * faltante sale sin importes, para no mostrar un total incompleto.
  */
 
 /** Puntos PDF por milimetro: fpdf trabaja en mm y pdf-lib en puntos. */
@@ -30,12 +34,17 @@ const GROSOR_ESQUELETO = 0.3;
 const GROSOR_NORMAL = 0.2;
 const DESPLAZAMIENTO_DUPLICADO = 148.5;
 
-const ANCHO_DETALLE = 121.5;
-const CHARS_DETALLE = 54;
-/** Ultima altura en la que entra un renglon antes del pie (firma). */
-const TOPE_FILAS = 192;
+/** DETALLE con la columna de subtotales al lado, y ocupando tambien ese lugar. */
+const ANCHO_DETALLE = 86;
+const ANCHO_DETALLE_SOLO = 121.5;
+const CHARS_DETALLE_SOLO = 54;
+const ANCHO_CANTIDAD = 17;
+const TAMANIO_FILA = 11;
+const TAMANIO_MINIMO = 6;
 const ALTO_FILA = 8;
 const INICIO_FILAS = 92;
+/** Renglones que entran entre el encabezado de la tabla y el pie (192 mm). */
+const FILAS_POR_HOJA = 12;
 const MAX_OBSERVACIONES = 250;
 
 /*
@@ -52,7 +61,7 @@ const CALIDADES_REMITO: Record<string, string> = {
   borra_operculo: 'Borra de operculo',
 };
 
-export type FilaRemito = { cantidad: string; detalle: string };
+export type FilaRemito = { cantidad: string; detalle: string; importe?: number };
 
 export type DatosRemito = {
   numero: string;
@@ -65,6 +74,8 @@ export type DatosRemito = {
   localidad?: string;
   observaciones?: string;
   filas: FilaRemito[];
+  /** Con valor, el remito lleva importes: cada fila tiene que traer el suyo. */
+  pago?: { total: number; entrega: number; saldo: number };
 };
 
 /** Kilos como formatear_kilos de la web: coma decimal, sin miles ni ceros de mas (1234,5). */
@@ -75,21 +86,34 @@ export function kilosRemito(kilos: number) {
 /**
  * Datos del remito de una carga, igual que remito_carga_tambores de la web:
  * una fila por tambor (o pesada) con su neto y su calidad, y la observacion
- * que avisa si las calidades son previas al analisis de laboratorio.
+ * que dice si ya tiene analisis de laboratorio.
  */
-export function datosRemitoDeCarga(carga: Carga, tambores: Tambor[]): DatosRemito {
+export function datosRemitoDeCarga(
+  carga: Carga,
+  tambores: Tambor[],
+  precios: Precios
+): DatosRemito {
+  const total = totalCarga(tambores, precios);
+  const entrega = carga.entrega ?? 0;
   const etiqueta = carga.tipo === 'cera' ? 'Pesada' : 'Tambor';
   return {
     numero: carga.remito,
     fecha: carga.fecha,
     nombre: carga.cliente,
     observaciones:
-      carga.previo_analisis === 1 ? 'Calidades previas al análisis de laboratorio.' : '',
+      carga.previo_analisis === 1
+        ? 'Previo a análisis de laboratorio.'
+        : 'Posee análisis de laboratorio.',
+    pago:
+      total === null
+        ? undefined
+        : { total, entrega, saldo: Math.max(redondear(total - entrega), 0) },
     filas: tambores.map((tambor) => {
       const calidad = tambor.calidad ? (CALIDADES_REMITO[tambor.calidad] ?? tambor.calidad) : '';
       return {
         cantidad: `${kilosRemito(netoDe(tambor.bruto, tambor.tara))} kg`,
         detalle: `${etiqueta} ${tambor.codigo}` + (calidad ? ` - ${calidad}` : ''),
+        importe: importeTambor(tambor, precios) ?? undefined,
       };
     }),
   };
@@ -161,6 +185,13 @@ class Lienzo {
     let puntos = 0;
     for (const ch of this.limpiar(texto)) puntos += this.fuente.widthOfTextAtSize(ch, this.tamanio);
     return puntos / K;
+  }
+
+  /** Baja el cuerpo de la fuente hasta que el texto entra en una celda de ese ancho. */
+  achicarHasta(texto: string, ancho: number) {
+    while (this.tamanio > TAMANIO_MINIMO && this.ancho(texto) > ancho - 2 * MARGEN_CELDA) {
+      this.tamanio -= 0.25;
+    }
   }
 
   /** Celda de fpdf sin borde. ln: 0 sigue a la derecha, 1 baja al margen, 2 baja en la misma x. */
@@ -248,13 +279,25 @@ function lineasObservaciones(lienzo: Lienzo, texto: string, anchoMax: number) {
   return lineas;
 }
 
-function dibujarEsqueleto(l: Lienzo, datos: DatosRemito, ox: number, etiqueta: string) {
+function dibujarEsqueleto(
+  l: Lienzo,
+  datos: DatosRemito,
+  ox: number,
+  etiqueta: string,
+  hoja: number,
+  hojas: number
+) {
   l.grosor = GROSOR_ESQUELETO;
   l.rect(ox + 5, 5, 138.5, 200);
 
   l.setFont('B', 8);
   l.setXY(ox + 5, 5);
   l.cell(138.5, 5, etiqueta, 'C');
+  if (hojas > 1) {
+    l.setFont('', 8);
+    l.setXY(ox + 5, 5);
+    l.cell(138.5, 5, `Hoja ${hoja} de ${hojas}`, 'R');
+  }
 
   l.line(ox + 5, 45, ox + 143.5, 45);
 
@@ -336,22 +379,39 @@ function dibujarEsqueleto(l: Lienzo, datos: DatosRemito, ox: number, etiqueta: s
   }
   l.line(ox + 5, 84, ox + 143.5, 84);
 
-  // Columnas CANT. | DETALLE (sin importes: el detalle llega hasta el borde)
+  // Columnas CANT. | DETALLE | SUBTOTAL. Sin importes el detalle llega hasta el borde
   l.setFont('B', 9);
   l.setXY(ox + 5, 84);
   l.cell(17, 8, 'CANT.', 'C');
   l.setXY(ox + 22, 84);
-  l.cell(ANCHO_DETALLE, 8, 'DETALLE', 'C');
+  l.cell(datos.pago ? ANCHO_DETALLE : ANCHO_DETALLE_SOLO, 8, 'DETALLE', 'C');
+  if (datos.pago) {
+    l.setXY(ox + 108, 84);
+    l.cell(35.5, 8, 'SUBTOTAL', 'C');
+    l.line(ox + 108, 84, ox + 108, 193);
+  }
   l.line(ox + 5, 92, ox + 143.5, 92);
 
   l.line(ox + 22, 84, ox + 22, 193);
 }
 
-function escribirFila(l: Lienzo, ox: number, y: number, fila: FilaRemito) {
+function escribirFila(l: Lienzo, ox: number, y: number, fila: FilaRemito, conImportes: boolean) {
   l.setXY(ox + 5, y);
-  l.cell(17, ALTO_FILA, fila.cantidad, 'C');
+  l.setFont('', TAMANIO_FILA);
+  l.achicarHasta(fila.cantidad, ANCHO_CANTIDAD);
+  l.cell(ANCHO_CANTIDAD, ALTO_FILA, fila.cantidad, 'C');
+
+  l.setFont('', TAMANIO_FILA);
   l.setXY(ox + 22, y);
-  l.cell(ANCHO_DETALLE, ALTO_FILA, ` ${fila.detalle.slice(0, CHARS_DETALLE)}`, 'L');
+  if (!conImportes) {
+    l.cell(ANCHO_DETALLE_SOLO, ALTO_FILA, ` ${fila.detalle.slice(0, CHARS_DETALLE_SOLO)}`, 'L');
+    return;
+  }
+  l.achicarHasta(` ${fila.detalle}`, ANCHO_DETALLE);
+  l.cell(ANCHO_DETALLE, ALTO_FILA, ` ${fila.detalle}`, 'L');
+  l.setFont('', TAMANIO_FILA);
+  l.setXY(ox + 108, y);
+  l.cell(34.5, ALTO_FILA, formatearPesos(fila.importe ?? 0), 'R');
 }
 
 function dibujarFirma(l: Lienzo, ox: number) {
@@ -359,6 +419,28 @@ function dibujarFirma(l: Lienzo, ox: number) {
   l.setFont('B', 7);
   l.setXY(ox + 5, 193.5);
   l.cell(40, 4, 'FIRMA', 'C');
+}
+
+/** Total, entrega y saldo en tres casillas, entre la firma y el borde derecho. */
+function dibujarPago(l: Lienzo, ox: number, pago: NonNullable<DatosRemito['pago']>) {
+  const ancho = 98.5 / 3;
+  const casillas: [string, number][] = [
+    ['TOTAL', pago.total],
+    ['ENTREGA', pago.entrega],
+    ['SALDO', pago.saldo],
+  ];
+  for (const [indice, [etiqueta, monto]] of casillas.entries()) {
+    const x = ox + 45 + ancho * indice;
+    l.rect(x, 193, ancho, 12, true);
+    l.setFont('B', 8);
+    l.setXY(x, 194);
+    l.cell(ancho, 4, etiqueta, 'C');
+    const texto = formatearPesos(monto);
+    l.setFont('B', TAMANIO_FILA);
+    l.achicarHasta(texto, ancho);
+    l.setXY(x, 198);
+    l.cell(ancho, 5, texto, 'C');
+  }
 }
 
 /** Arma el remito y devuelve los bytes del PDF. */
@@ -373,31 +455,29 @@ export async function generarRemito(datos: DatosRemito): Promise<Uint8Array> {
   );
 
   // Cada hoja repite el esqueleto de original y duplicado, como el header() de fpdf
-  const hoja = () => {
+  const hojas = Math.max(1, Math.ceil(datos.filas.length / FILAS_POR_HOJA));
+  const conImportes = datos.pago !== undefined;
+  for (let hoja = 1; hoja <= hojas; hoja += 1) {
     lienzo.nuevaPagina();
-    dibujarEsqueleto(lienzo, datos, 0, 'ORIGINAL');
-    dibujarEsqueleto(lienzo, datos, DESPLAZAMIENTO_DUPLICADO, 'DUPLICADO');
+    dibujarEsqueleto(lienzo, datos, 0, 'ORIGINAL', hoja, hojas);
+    dibujarEsqueleto(lienzo, datos, DESPLAZAMIENTO_DUPLICADO, 'DUPLICADO', hoja, hojas);
     lienzo.grosor = GROSOR_NORMAL;
-  };
 
-  hoja();
-  let y = INICIO_FILAS;
-  for (const fila of datos.filas) {
-    // Corta antes de dibujar para dejar libre el pie
-    if (y + ALTO_FILA > TOPE_FILAS) {
-      hoja();
-      y = INICIO_FILAS;
+    let y = INICIO_FILAS;
+    for (const fila of datos.filas.slice((hoja - 1) * FILAS_POR_HOJA, hoja * FILAS_POR_HOJA)) {
+      escribirFila(lienzo, 0, y, fila, conImportes);
+      escribirFila(lienzo, DESPLAZAMIENTO_DUPLICADO, y, fila, conImportes);
+      y += ALTO_FILA;
+      lienzo.line(5, y, 143.5, y);
+      lienzo.line(DESPLAZAMIENTO_DUPLICADO + 5, y, DESPLAZAMIENTO_DUPLICADO + 143.5, y);
     }
-    lienzo.setFont('', 11);
-    escribirFila(lienzo, 0, y, fila);
-    escribirFila(lienzo, DESPLAZAMIENTO_DUPLICADO, y, fila);
-    y += ALTO_FILA;
-    lienzo.line(5, y, 143.5, y);
-    lienzo.line(DESPLAZAMIENTO_DUPLICADO + 5, y, DESPLAZAMIENTO_DUPLICADO + 143.5, y);
   }
 
-  dibujarFirma(lienzo, 0);
-  dibujarFirma(lienzo, DESPLAZAMIENTO_DUPLICADO);
+  // El pie va solo en la ultima hoja
+  for (const ox of [0, DESPLAZAMIENTO_DUPLICADO]) {
+    dibujarFirma(lienzo, ox);
+    if (datos.pago) dibujarPago(lienzo, ox, datos.pago);
+  }
 
   return doc.save();
 }
