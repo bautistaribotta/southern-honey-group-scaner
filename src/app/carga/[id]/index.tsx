@@ -73,10 +73,10 @@ export default function DetalleCarga() {
     router.push({ pathname: '/carga/[id]/pago', params: { id } });
   }
 
-  /** Una carga que salio del flujo sin pasar por precio y pago lo completa antes de seguir. */
+  /** Con todos los precios cargados hay que definir el pago antes de seguir. */
   function faltaDefinirPago() {
-    if (!carga || carga.entrega !== null) return false;
-    Alert.alert('Falta precio y pago', 'Antes de seguir, definí el precio y el pago de la carga.', [
+    if (!carga || carga.entrega !== null || totalCarga(tambores, precios) === null) return false;
+    Alert.alert('Falta el pago', 'Antes de seguir, elegí cómo se pagó la carga.', [
       { text: 'Ahora no', style: 'cancel' },
       { text: 'Completar', onPress: abrirPago },
     ]);
@@ -134,7 +134,7 @@ export default function DetalleCarga() {
     }
 
     avisarSinPrecio(
-      'No están los precios de toda la carga. Se puede exportar igual y completarlos al importarla en la computadora.',
+      'No están los precios de toda la carga. Se puede exportar igual, sin el pago, y completarlos al importarla en la computadora.',
       exportarCsv
     );
   }
@@ -398,13 +398,15 @@ function ResumenPago({
                 ? `Falta cargar ${faltan} precios`
                 : 'Sin precio'}
         </Text>
-        <Text style={styles.pagoDetalle}>
-          {carga.entrega === null
-            ? 'Falta indicar el pago'
-            : entrega > 0
-              ? `Entrega ${formatearPesos(entrega)}`
-              : 'Sin entrega de dinero'}
-        </Text>
+        {total !== null && (
+          <Text style={styles.pagoDetalle}>
+            {carga.entrega === null
+              ? 'Falta indicar el pago'
+              : entrega > 0
+                ? `Entrega ${formatearPesos(entrega)}`
+                : 'Sin entrega de dinero'}
+          </Text>
+        )}
         {total !== null && entrega > 0 && entrega < total && (
           <Text style={styles.pagoDetalle}>
             Saldo {formatearPesos(redondear(total - entrega))}

@@ -196,7 +196,7 @@ export async function guardarPrecios(
   db: SQLiteDatabase,
   cargaId: string,
   precios: Precios,
-  entrega: number
+  entrega: number | null
 ) {
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM precios WHERE carga_id = ?', cargaId);

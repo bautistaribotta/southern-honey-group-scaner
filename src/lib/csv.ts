@@ -4,7 +4,7 @@ import * as Sharing from 'expo-sharing';
 import type { Carga, Tambor } from '@/db/repositorio';
 import { calidadDelTipo } from '@/lib/calidades';
 import { netoDe } from '@/lib/kilos';
-import type { Precios } from '@/lib/precios';
+import { totalCarga, type Precios } from '@/lib/precios';
 
 /*
  * Formato del CSV (version 6). Si se cambia, hay que actualizar tambien la
@@ -29,7 +29,8 @@ import type { Precios } from '@/lib/precios';
  *   en todas las filas.
  * - En la cera no hay codigo de barras ni tara: codigo es el numero de pesada
  *   (1, 2, 3...), tara_kg es 0 y peso_bruto_kg y peso_neto_kg son el peso.
- * - entrega es el dinero ya entregado al cliente, en pesos; vacia si no hubo.
+ * - entrega es el dinero ya entregado al cliente, en pesos; vacia si no hubo
+ *   o si falta algun precio.
  *   Es de la carga: se repite igual en todas las filas.
  * - precio_kg es el precio por kilo de la calidad del tambor, en pesos; vacio
  *   si no se cargo. Todos los tambores de una calidad llevan el mismo.
@@ -92,6 +93,9 @@ export function generarCsv(carga: Carga, tambores: Tambor[], precios: Precios) {
     throw new Error(`Falta la calidad del tambor ${faltantes[0].codigo}.`);
   }
 
+  // Sin todos los precios no hay pago, aunque haya quedado uno de antes de sumar tambores
+  const entrega = totalCarga(tambores, precios) === null ? null : carga.entrega;
+
   const filas = tambores.map((tambor) =>
     [
       carga.id,
@@ -101,7 +105,7 @@ export function generarCsv(carga: Carga, tambores: Tambor[], precios: Precios) {
       carga.cliente,
       carga.tipo,
       carga.previo_analisis === 1 ? 'si' : 'no',
-      carga.entrega ? numero(carga.entrega) : '',
+      entrega ? numero(entrega) : '',
       tambor.codigo,
       tambor.calidad ?? '',
       numero(tambor.bruto),

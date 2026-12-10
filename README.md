@@ -8,7 +8,7 @@ App mobile (iOS y Android) para registrar tambores de miel y cera en el campo. F
 2. Se crea una **carga** con fecha, cliente, tipo (miel o cera, que después no se puede cambiar) y la marca **previo a análisis de laboratorio**, que viene marcada por defecto porque casi siempre la calidad se carga antes del análisis.
 3. En la miel se **escanea** el código de barras de cada tambor con la cámara y se cargan la calidad, el peso bruto y la tara; la app calcula el neto. La cera no tiene código de barras ni tara: se cargan **pesadas** seguidas (numeradas 1, 2, 3...) con su calidad y un solo peso.
 4. En el detalle de la carga se ven los tambores (o pesadas) con sus totales, y se pueden editar o eliminar tanto los tambores como la carga.
-5. Al tocar **Finalizar carga** se abre **Precio y pago**, el último paso: hay que cargar el precio por kilo de cada calidad, o marcar que se carga después (se pide al importar la carga en el sistema web), y elegir si el pago fue completo, parcial o no se entregó dinero. Sin definirlo no se puede exportar ni hacer el remito. Se puede corregir desde el detalle de la carga.
+5. Al tocar **Finalizar carga** se abre **Precio y pago**, el último paso: se carga el precio por kilo de cada calidad, que es opcional (lo que falte se pide al importar la carga en el sistema web), y, con todos los precios, se elige si el pago fue completo, parcial o no se entregó dinero. Con precios y sin elegir el pago no se puede exportar ni hacer el remito; sin precios no hay pago. Se puede corregir desde el detalle de la carga.
 6. El **remito** en PDF lleva, si están todos los precios, el importe de cada tambor y el total, la entrega y el saldo. Con más de 12 tambores sale en varias hojas con el mismo número.
 7. La carga se **exporta a CSV** (queda marcada como "Exportada") para importarla en el sistema web de Southern Honey Group (formato más abajo).
 
@@ -72,7 +72,7 @@ En la app, una carga exportada muestra la marca "Exportada" en el listado. Si de
 | `cliente` | Cliente, texto libre | `Apicola Los Robles` |
 | `tipo` | `miel` o `cera` | `cera` |
 | `previo_analisis` | `si` si la calidad se cargó antes del análisis de laboratorio, `no` si ya estaba analizada | `si` |
-| `entrega` | Dinero entregado al cliente, en pesos (vacío si no hubo); igual en todas las filas | `500000` |
+| `entrega` | Dinero entregado al cliente, en pesos (vacío si no hubo o si falta algún precio); igual en todas las filas | `500000` |
 | `codigo` | Código de barras del tambor (en la cera, número de pesada) | `7790001234567` |
 | `calidad` | Código de la calidad del tambor (ver tabla de abajo) | `menor_34mm` |
 | `peso_bruto_kg` | Peso bruto en kilos | `312,5` |
