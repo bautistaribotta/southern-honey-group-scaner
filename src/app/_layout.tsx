@@ -103,7 +103,15 @@ function Navegacion() {
           />
           <Stack.Screen
             name="carga/[id]/pago"
-            options={{ title: 'Precio y pago', presentation: 'modal' }}
+            options={({ route }) => {
+              // Como ultimo paso de una carga no se puede descartar deslizando
+              const esPaso = (route.params as { paso?: string } | undefined)?.paso === 'final';
+              return {
+                title: 'Precio y pago',
+                presentation: esPaso ? 'fullScreenModal' : 'modal',
+                gestureEnabled: !esPaso,
+              };
+            }}
           />
           <Stack.Screen
             name="carga/[id]/escanear"

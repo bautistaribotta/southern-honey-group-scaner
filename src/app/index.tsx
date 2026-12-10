@@ -5,6 +5,7 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Boton } from '@/components/boton';
+import { FondoTeclado } from '@/components/fondo-teclado';
 import { Icono } from '@/components/icono';
 import { PildoraExportada } from '@/components/pildora-exportada';
 import { PildoraTipo, SelectorFiltroTipo, type FiltroTipo } from '@/components/tipo-carga';
@@ -138,6 +139,8 @@ export default function Cargas() {
       <View style={[styles.pie, { paddingBottom: insets.bottom + 12 }]}>
         <Boton titulo="Nueva carga" icono="agregar" onPress={() => router.push('/nueva-carga')} />
       </View>
+
+      <FondoTeclado />
     </View>
   );
 }

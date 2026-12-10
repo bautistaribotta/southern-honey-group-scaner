@@ -5,7 +5,9 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/components/boton';
 import { Campo } from '@/components/campo';
-import { Segmentado } from '@/components/tipo-carga';
+import { CampoSelector } from '@/components/campo-selector';
+import { Casilla } from '@/components/casilla';
+import { FondoTeclado } from '@/components/fondo-teclado';
 import { Colors, FontFamily, FontSize, Radius } from '@/constants/theme';
 import {
   guardarPrecios,
@@ -18,13 +20,7 @@ import {
 import type { CodigoCalidad } from '@/lib/calidades';
 import { formatearKilos, redondear } from '@/lib/kilos';
 import { formatearPesos, parsearPesos, pesosParaCampo } from '@/lib/pesos';
-import {
-  estadoPago,
-  gruposPorCalidad,
-  TITULO_ESTADO_PAGO,
-  totalCarga,
-  type Precios,
-} from '@/lib/precios';
+import { gruposPorCalidad, totalCarga, type Precios } from '@/lib/precios';
 
 const c = Colors.light;
 
@@ -32,11 +28,36 @@ const c = Colors.light;
 const MAX_PRECIO = 99_999_999.99;
 const MAX_ENTREGA = 999_999_999_999.99;
 
+type OpcionPago = 'completo' | 'parcial' | 'nada';
+
+const OPCIONES_PAGO: { valor: OpcionPago; titulo: string }[] = [
+  { valor: 'completo', titulo: 'Pago completo' },
+  { valor: 'parcial', titulo: 'Pago parcial' },
+  { valor: 'nada', titulo: 'No se entregó dinero' },
+];
+
+/**
+ * Opcion que corresponde a la entrega guardada. null: todavia no se respondio;
+ * en la base, una entrega de 0 es que no hubo.
+ */
+function opcionInicial(entrega: number | null, total: number | null): OpcionPago | null {
+  if (entrega === null) return null;
+  if (entrega === 0) return 'nada';
+  return entrega === total ? 'completo' : 'parcial';
+}
+
 type Datos = { carga: CargaResumen; tambores: Tambor[]; precios: Precios };
 
-/** Precio por kilo de cada calidad cargada y dinero entregado al cliente. Todo opcional. */
+/**
+ * Precio por kilo de cada calidad cargada y dinero entregado al cliente. Es el
+ * ultimo paso de una carga (paso "final", al tocar Finalizar carga) y tambien se
+ * abre desde el detalle para corregirlo. Para guardar hay que definir las dos
+ * cosas: cada precio, o que se carga despues; y si el pago es completo, parcial
+ * o no hubo.
+ */
 export default function PagoCarga() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, paso } = useLocalSearchParams<{ id: string; paso?: string }>();
+  const esPaso = paso === 'final';
   const db = useSQLiteContext();
   const [datos, setDatos] = useState<Datos | null>(null);
 
@@ -51,19 +72,25 @@ export default function PagoCarga() {
   if (!datos) return null;
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.contenido}
-      contentInsetAdjustmentBehavior="automatic"
-      automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled">
-      <FormPago
-        {...datos}
-        onGuardar={async (precios, entrega) => {
-          await guardarPrecios(db, id, precios, entrega);
-          router.back();
-        }}
-      />
-    </ScrollView>
+    <>
+      <ScrollView
+        contentContainerStyle={styles.contenido}
+        contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled">
+        <FormPago
+          {...datos}
+          esPaso={esPaso}
+          onGuardar={async (precios, entrega) => {
+            await guardarPrecios(db, id, precios, entrega);
+            // Desde el escaner se cierran las dos pantallas y queda el detalle
+            if (esPaso) router.dismissTo({ pathname: '/carga/[id]', params: { id } });
+            else router.back();
+          }}
+        />
+      </ScrollView>
+      <FondoTeclado />
+    </>
   );
 }
 
@@ -80,16 +107,26 @@ function FormPago({
   carga,
   tambores,
   precios: iniciales,
+  esPaso,
   onGuardar,
-}: Datos & { onGuardar: (precios: Precios, entrega: number | null) => Promise<void> }) {
+}: Datos & {
+  esPaso: boolean;
+  onGuardar: (precios: Precios, entrega: number) => Promise<void>;
+}) {
   const [textos, setTextos] = useState<Partial<Record<CodigoCalidad, string>>>(() =>
     Object.fromEntries(
       Object.entries(iniciales).map(([calidad, precio]) => [calidad, pesosParaCampo(precio)])
     )
   );
-  const [huboEntrega, setHuboEntrega] = useState(carga.entrega !== null);
+  // Si ya se habia guardado con precios faltantes, sigue marcado
+  const [precioDespues, setPrecioDespues] = useState(
+    carga.entrega !== null && totalCarga(tambores, iniciales) === null
+  );
+  const [pago, setPago] = useState(() =>
+    opcionInicial(carga.entrega, totalCarga(tambores, iniciales))
+  );
   const [textoEntrega, setTextoEntrega] = useState(
-    carga.entrega !== null ? pesosParaCampo(carga.entrega) : ''
+    carga.entrega && pago === 'parcial' ? pesosParaCampo(carga.entrega) : ''
   );
   const [intentado, setIntentado] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -101,24 +138,36 @@ function FormPago({
     const { valor, error } = leerMonto(textos[codigo] ?? '', MAX_PRECIO);
     if (valor !== null) precios[codigo] = valor;
     if (error) errores[codigo] = error;
+    else if (valor === null && !precioDespues) {
+      errores[codigo] = 'Ingresá el precio, o marcá que se carga después.';
+    }
   }
   const grupos = gruposPorCalidad(carga.tipo, tambores, precios);
   const total = totalCarga(tambores, precios);
 
-  const entregaLeida = leerMonto(textoEntrega, MAX_ENTREGA);
-  const entrega = huboEntrega ? entregaLeida.valor : null;
-  const errorEntrega = !huboEntrega
-    ? null
-    : (entregaLeida.error ??
-      (entrega === null
-        ? 'Ingresá cuánto se entregó.'
-        : total !== null && entrega > total
-          ? 'La entrega no puede ser mayor que el total.'
-          : null));
+  const parcial = leerMonto(textoEntrega, MAX_ENTREGA);
+  // null: falta elegir el pago o el dato del que sale
+  const entrega =
+    pago === 'completo' ? total : pago === 'parcial' ? parcial.valor : pago === 'nada' ? 0 : null;
+
+  const errorPago =
+    pago === null
+      ? 'Elegí cómo se pagó.'
+      : pago === 'completo' && total === null
+        ? 'Para un pago completo cargá todos los precios.'
+        : null;
+  const entregaExcedida =
+    pago === 'parcial' && total !== null && parcial.valor !== null && parcial.valor > total;
+  const errorEntrega =
+    pago !== 'parcial'
+      ? null
+      : entregaExcedida
+        ? `No puede ser mayor que el total (${formatearPesos(total ?? 0)}).`
+        : (parcial.error ?? (parcial.valor === null ? 'Ingresá cuánto se entregó.' : null));
 
   async function guardar() {
     setIntentado(true);
-    if (errorEntrega || Object.keys(errores).length > 0) return;
+    if (entrega === null || errorPago || errorEntrega || Object.keys(errores).length > 0) return;
     setGuardando(true);
     try {
       await onGuardar(precios, entrega);
@@ -156,55 +205,65 @@ function FormPago({
             );
           })
         )}
+        {grupos.length > 0 && total === null && (
+          <Casilla
+            titulo="Cargar el precio después"
+            detalle="Se va a pedir al importar la carga en la computadora."
+            marcada={precioDespues}
+            onCambiar={setPrecioDespues}
+          />
+        )}
       </View>
 
       <View style={styles.grupo}>
-        <Text style={styles.titulo}>¿Se entregó dinero?</Text>
-        <Segmentado
-          opciones={[
-            { valor: 'no', titulo: 'No' },
-            { valor: 'si', titulo: 'Sí' },
-          ]}
-          valor={huboEntrega ? 'si' : 'no'}
-          onCambiar={(valor) => setHuboEntrega(valor === 'si')}
+        <Text style={styles.titulo}>Pago</Text>
+        <CampoSelector
+          etiqueta="¿Cómo se pagó?"
+          opciones={OPCIONES_PAGO}
+          valor={pago}
+          onCambiar={setPago}
+          placeholder="Elegí una opción"
+          error={intentado ? errorPago : null}
         />
-        {huboEntrega && (
-          <>
-            <Campo
-              etiqueta="Dinero entregado"
-              value={textoEntrega}
-              onChangeText={setTextoEntrega}
-              placeholder="0"
-              keyboardType="decimal-pad"
-              error={intentado ? errorEntrega : null}
-              ayuda={entrega === null ? undefined : formatearPesos(entrega)}
-            />
-            {total !== null && (
-              <Boton
-                titulo="Se pagó todo"
-                variante="secundario"
-                onPress={() => setTextoEntrega(pesosParaCampo(total))}
-              />
-            )}
-          </>
+        {pago === 'parcial' && (
+          <Campo
+            etiqueta="Dinero entregado"
+            value={textoEntrega}
+            onChangeText={setTextoEntrega}
+            placeholder="0"
+            keyboardType="decimal-pad"
+            // Pasarse del total se avisa al escribir, sin esperar a guardar
+            error={intentado || entregaExcedida ? errorEntrega : null}
+          />
         )}
       </View>
 
       <View style={styles.resumen}>
         <Renglon etiqueta="Total" valor={total === null ? 'Faltan precios' : formatearPesos(total)} />
-        <Renglon etiqueta="Entrega" valor={formatearPesos(entrega ?? 0)} />
-        {total !== null && (
-          <>
-            <Renglon
-              etiqueta="Saldo"
-              valor={formatearPesos(Math.max(redondear(total - (entrega ?? 0)), 0))}
-            />
-            <Renglon etiqueta="Estado" valor={TITULO_ESTADO_PAGO[estadoPago(total, entrega)]} />
-          </>
+        <Renglon
+          etiqueta="Entrega"
+          valor={entrega === null ? '—' : formatearPesos(entrega)}
+        />
+        {total !== null && entrega !== null && !entregaExcedida && (
+          <Renglon etiqueta="Saldo" valor={formatearPesos(redondear(total - entrega))} />
         )}
       </View>
 
-      <Boton titulo="Guardar" icono="check" onPress={guardar} cargando={guardando} />
+      <View style={styles.acciones}>
+        <Boton
+          titulo={esPaso ? 'Guardar y terminar' : 'Guardar'}
+          icono="check"
+          onPress={guardar}
+          cargando={guardando}
+        />
+        {esPaso && (
+          <Boton
+            titulo={carga.tipo === 'cera' ? 'Seguir cargando pesadas' : 'Seguir cargando tambores'}
+            variante="secundario"
+            onPress={() => router.back()}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -224,6 +283,9 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: 24,
+  },
+  acciones: {
+    gap: 12,
   },
   grupo: {
     gap: 12,

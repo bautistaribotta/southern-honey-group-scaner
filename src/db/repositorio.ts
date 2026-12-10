@@ -21,7 +21,7 @@ export type Carga = {
   previo_analisis: number;
   /** Numero de remito de la app (ABC-00012), asignado al crearla. Ver src/lib/numero-remito.ts. */
   remito: string;
-  /** Dinero entregado al cliente al hacer la carga. null si no hubo entrega. */
+  /** Dinero entregado al cliente al hacer la carga. 0: no hubo entrega. null: no se indico. */
   entrega: number | null;
 };
 
@@ -196,7 +196,7 @@ export async function guardarPrecios(
   db: SQLiteDatabase,
   cargaId: string,
   precios: Precios,
-  entrega: number | null
+  entrega: number
 ) {
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM precios WHERE carga_id = ?', cargaId);

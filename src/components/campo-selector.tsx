@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icono } from '@/components/icono';
 import type { Opcion } from '@/components/tipo-carga';
@@ -37,7 +37,11 @@ export function CampoSelector<T extends string>({
     <View style={styles.contenedor}>
       <Text style={styles.etiqueta}>{etiqueta}</Text>
       <Pressable
-        onPress={() => setAbierto((anterior) => !anterior)}
+        onPress={() => {
+          // El teclado taparia las opciones
+          Keyboard.dismiss();
+          setAbierto((anterior) => !anterior);
+        }}
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
         accessibilityValue={{ text: elegida?.titulo ?? placeholder }}

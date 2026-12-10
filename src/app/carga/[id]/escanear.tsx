@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions, type BarcodeType } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -46,6 +46,18 @@ const TIPOS_CODIGO: BarcodeType[] = [
   'datamatrix',
   'pdf417',
 ];
+
+/**
+ * Ultimo paso de la carga: precio y pago. Se abre encima de esta pantalla, asi
+ * se puede volver a seguir cargando. Sin tambores no hay que cobrar: se sale.
+ */
+function finalizarCarga(id: string, cantidad: number) {
+  if (cantidad === 0) {
+    router.back();
+    return;
+  }
+  router.push({ pathname: '/carga/[id]/pago', params: { id, paso: 'final' } });
+}
 
 type Aviso = { tipo: 'ok' | 'alerta'; texto: string };
 
@@ -129,7 +141,11 @@ function CargaCera({ id }: { id: string }) {
           inicial={{ codigo: numero }}
           tituloBoton="Guardar y cargar otra"
           onGuardar={guardar}>
-          <Boton titulo="Finalizar carga" variante="secundario" onPress={() => router.back()} />
+          <Boton
+            titulo="Finalizar carga"
+            variante="secundario"
+            onPress={() => finalizarCarga(id, carga.cantidad)}
+          />
         </FormTambor>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -146,6 +162,8 @@ function EscanerMiel({ id }: { id: string }) {
   const [cantidad, setCantidad] = useState(0);
   // null: escaneando. string: panel abierto con ese codigo ('' = carga manual)
   const [codigo, setCodigo] = useState<string | null>(null);
+  // Con precio y pago abierto encima, la camara se apaga para que no siga leyendo
+  const [enfocada, setEnfocada] = useState(true);
   const [linterna, setLinterna] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
 
@@ -166,6 +184,13 @@ function EscanerMiel({ id }: { id: string }) {
       if (temporizadorAviso.current) clearTimeout(temporizadorAviso.current);
     },
     []
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      setEnfocada(true);
+      return () => setEnfocada(false);
+    }, [])
   );
 
   function mostrarAviso(nuevo: Aviso) {
@@ -220,13 +245,15 @@ function EscanerMiel({ id }: { id: string }) {
           ) : (
             <Boton titulo="Abrir ajustes" onPress={() => Linking.openSettings()} />
           )}
-          {cantidad > 0 && <BotonFinalizar />}
+          {cantidad > 0 && <BotonFinalizar onPress={() => finalizarCarga(id, cantidad)} />}
           <Boton
             titulo="Escribir el código a mano"
             variante="secundario"
             onPress={() => setCodigo('')}
           />
-          <Boton titulo="Volver" variante="secundario" onPress={() => router.back()} />
+          {cantidad === 0 && (
+            <Boton titulo="Volver" variante="secundario" onPress={() => router.back()} />
+          )}
         </View>
         {codigo !== null && (
           <PanelTambor
@@ -245,20 +272,22 @@ function EscanerMiel({ id }: { id: string }) {
 
   return (
     <View style={styles.pantalla}>
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        enableTorch={linterna}
-        barcodeScannerSettings={{ barcodeTypes: TIPOS_CODIGO }}
-        onBarcodeScanned={escaneando ? alEscanear : undefined}
-      />
+      {enfocada && (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          enableTorch={linterna}
+          barcodeScannerSettings={{ barcodeTypes: TIPOS_CODIGO }}
+          onBarcodeScanned={escaneando ? alEscanear : undefined}
+        />
+      )}
 
       {/* Barra superior */}
       <View style={[styles.barra, { paddingTop: insets.top + 8 }]}>
         <BotonRedondo
           icono="cerrar"
           etiqueta="Terminar de escanear"
-          onPress={() => router.back()}
+          onPress={() => finalizarCarga(id, cantidad)}
         />
         <View style={styles.barraTexto}>
           <Text style={styles.barraCliente} numberOfLines={1}>
@@ -293,8 +322,8 @@ function EscanerMiel({ id }: { id: string }) {
                 <Text style={styles.avisoTexto}>{aviso.texto}</Text>
               </View>
             )}
-            {/* Aparece desde el primer tambor guardado: cierra el escaner y vuelve al detalle */}
-            {cantidad > 0 && <BotonFinalizar />}
+            {/* Aparece desde el primer tambor guardado: pasa a precio y pago */}
+            {cantidad > 0 && <BotonFinalizar onPress={() => finalizarCarga(id, cantidad)} />}
             <Boton
               titulo="Escribir el código a mano"
               icono="teclado"
@@ -318,8 +347,8 @@ function EscanerMiel({ id }: { id: string }) {
   );
 }
 
-function BotonFinalizar() {
-  return <Boton titulo="Finalizar carga" icono="check" onPress={() => router.back()} />;
+function BotonFinalizar({ onPress }: { onPress: () => void }) {
+  return <Boton titulo="Finalizar carga" icono="check" onPress={onPress} />;
 }
 
 type PanelProps = {

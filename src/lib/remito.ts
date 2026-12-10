@@ -426,7 +426,7 @@ function dibujarPago(l: Lienzo, ox: number, pago: NonNullable<DatosRemito['pago'
   const ancho = 98.5 / 3;
   const casillas: [string, number][] = [
     ['TOTAL', pago.total],
-    ['ENTREGA', pago.entrega],
+    ['ENTREGADO', pago.entrega],
     ['SALDO', pago.saldo],
   ];
   for (const [indice, [etiqueta, monto]] of casillas.entries()) {

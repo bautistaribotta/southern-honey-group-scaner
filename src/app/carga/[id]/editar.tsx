@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 
 import { Boton } from '@/components/boton';
+import { FondoTeclado } from '@/components/fondo-teclado';
 import { FormCarga, type DatosCarga } from '@/components/form-carga';
 import {
   actualizarCarga,
@@ -51,19 +52,22 @@ export default function EditarCarga() {
   }
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.contenido}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled">
-      <FormCarga inicial={carga} tituloBoton="Guardar cambios" onGuardar={guardar}>
-        <Boton
-          titulo="Eliminar carga"
-          icono="eliminar"
-          variante="peligro"
-          onPress={confirmarEliminar}
-        />
-      </FormCarga>
-    </ScrollView>
+    <>
+      <ScrollView
+        contentContainerStyle={styles.contenido}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled">
+        <FormCarga inicial={carga} tituloBoton="Guardar cambios" onGuardar={guardar}>
+          <Boton
+            titulo="Eliminar carga"
+            icono="eliminar"
+            variante="peligro"
+            onPress={confirmarEliminar}
+          />
+        </FormCarga>
+      </ScrollView>
+      <FondoTeclado />
+    </>
   );
 }
 

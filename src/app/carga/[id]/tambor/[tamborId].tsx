@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 
 import { Boton } from '@/components/boton';
+import { FondoTeclado } from '@/components/fondo-teclado';
 import { FormTambor } from '@/components/form-tambor';
 import {
   actualizarTambor,
@@ -57,28 +58,31 @@ export default function EditarTambor() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Stack.Screen options={{ title: tipo === 'cera' ? 'Editar pesada' : 'Editar tambor' }} />
-      <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
-        <FormTambor
-          tipo={tipo}
-          inicial={tambor}
-          tituloBoton="Guardar cambios"
-          onGuardar={async (datos) => {
-            await actualizarTambor(db, { ...tambor, ...datos });
-            router.back();
-          }}>
-          <Boton
-            titulo={tipo === 'cera' ? 'Eliminar pesada' : 'Eliminar tambor'}
-            icono="eliminar"
-            variante="peligro"
-            onPress={confirmarEliminar}
-          />
-        </FormTambor>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Stack.Screen options={{ title: tipo === 'cera' ? 'Editar pesada' : 'Editar tambor' }} />
+        <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
+          <FormTambor
+            tipo={tipo}
+            inicial={tambor}
+            tituloBoton="Guardar cambios"
+            onGuardar={async (datos) => {
+              await actualizarTambor(db, { ...tambor, ...datos });
+              router.back();
+            }}>
+            <Boton
+              titulo={tipo === 'cera' ? 'Eliminar pesada' : 'Eliminar tambor'}
+              icono="eliminar"
+              variante="peligro"
+              onPress={confirmarEliminar}
+            />
+          </FormTambor>
+        </ScrollView>
+      </KeyboardAvoidingView>
+      <FondoTeclado />
+    </>
   );
 }
 

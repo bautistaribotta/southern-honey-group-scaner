@@ -73,6 +73,16 @@ export default function DetalleCarga() {
     router.push({ pathname: '/carga/[id]/pago', params: { id } });
   }
 
+  /** Una carga que salio del flujo sin pasar por precio y pago lo completa antes de seguir. */
+  function faltaDefinirPago() {
+    if (!carga || carga.entrega !== null) return false;
+    Alert.alert('Falta precio y pago', 'Antes de seguir, definí el precio y el pago de la carga.', [
+      { text: 'Ahora no', style: 'cancel' },
+      { text: 'Completar', onPress: abrirPago },
+    ]);
+    return true;
+  }
+
   /** Los precios son opcionales: si faltan se avisa, y se puede seguir igual. */
   function avisarSinPrecio(consecuencia: string, seguir: () => void) {
     if (totalCarga(tambores, precios) !== null) {
@@ -105,6 +115,8 @@ export default function DetalleCarga() {
       );
       return;
     }
+
+    if (faltaDefinirPago()) return;
 
     // Si se borraron tambores despues de cargar la entrega, puede haber quedado de mas
     const total = totalCarga(tambores, precios);
@@ -142,6 +154,7 @@ export default function DetalleCarga() {
   }
 
   function remito() {
+    if (faltaDefinirPago()) return;
     avisarSinPrecio(
       'No están los precios de toda la carga. El remito va a salir sin importes.',
       generarRemito
@@ -386,14 +399,18 @@ function ResumenPago({
                 : 'Sin precio'}
         </Text>
         <Text style={styles.pagoDetalle}>
-          {entrega > 0 ? `Entrega ${formatearPesos(entrega)}` : 'Sin entrega de dinero'}
+          {carga.entrega === null
+            ? 'Falta indicar el pago'
+            : entrega > 0
+              ? `Entrega ${formatearPesos(entrega)}`
+              : 'Sin entrega de dinero'}
         </Text>
         {total !== null && entrega > 0 && entrega < total && (
           <Text style={styles.pagoDetalle}>
             Saldo {formatearPesos(redondear(total - entrega))}
           </Text>
         )}
-        {total !== null && (
+        {total !== null && carga.entrega !== null && (
           <Text style={styles.pagoEstado}>{TITULO_ESTADO_PAGO[estadoPago(total, entrega)]}</Text>
         )}
       </View>
