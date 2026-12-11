@@ -2,6 +2,14 @@
 
 App mobile (iOS y Android) para registrar tambores de miel y cera en el campo. Funciona sin conexión: todo se guarda en el teléfono.
 
+<p>
+  <img src="store/ios/1-escanear.png" width="19%" alt="Escaneo del código de barras de un tambor">
+  <img src="store/ios/2-cargas.png" width="19%" alt="Listado de cargas">
+  <img src="store/ios/3-detalle.png" width="19%" alt="Detalle de una carga con sus totales">
+  <img src="store/ios/4-cera.png" width="19%" alt="Carga de cera por pesadas">
+  <img src="store/ios/5-nueva-carga.png" width="19%" alt="Formulario de una carga nueva">
+</p>
+
 ## Qué hace
 
 1. La primera vez pide el nombre de quien carga, que queda registrado en cada carga.
@@ -22,24 +30,41 @@ La sincronización automática con el sistema web todavía no está implementada
 - `@react-native-community/netinfo` para detectar la conexión (pensado para la sincronización futura)
 - Design system portado de la app web (colores `oklch`, Plus Jakarta Sans)
 
-## Instalación y prueba
+## Instalación
 
-Requisitos: [Node.js](https://nodejs.org) LTS y Git. Para probar en el teléfono, la app [Expo Go](https://expo.dev/go) (iOS o Android).
+### Requisitos
+
+- [Node.js](https://nodejs.org) 22.13 o superior
+- [Git](https://git-scm.com)
+- Para probarla en el teléfono, una versión de [Expo Go](https://expo.dev/go) compatible con el SDK 58 (iOS 16.4 o Android 7 en adelante)
+
+No hace falta configurar variables de entorno, ni una base de datos, ni tener una cuenta: los datos se guardan en el propio teléfono.
+
+### 1. Clonar el repositorio e instalar las dependencias
 
 ```bash
-git clone git@github.com:bautistaribotta/southern-honey-group-scaner.git
+git clone https://github.com/bautistaribotta/southern-honey-group-scaner.git
 cd southern-honey-group-scaner
 npm install
+```
+
+### 2. Levantar la app
+
+```bash
 npx expo start
 ```
 
-Con el servidor levantado:
+### 3. Abrirla
 
-- **En el teléfono:** abrir Expo Go y escanear el QR que muestra la terminal (en iPhone, con la cámara). El teléfono y la computadora tienen que estar en la misma red Wi-Fi; si no se conectan, usar `npx expo start --tunnel`.
-- **En el navegador:** apretar `w` en la terminal (o correr `npx expo start --web`). Sirve para revisar pantallas, pero el escáner necesita la cámara del teléfono.
-- **En emulador:** apretar `a` para Android (con Android Studio instalado) o `i` para el simulador de iOS (solo en Mac).
+Con el servidor levantado, se elige dónde verla:
 
-Chequeos antes de commitear:
+- **En el teléfono (recomendado):** escanear el QR que muestra la terminal, en iPhone con la cámara y en Android desde Expo Go. El teléfono y la computadora tienen que estar en la misma red Wi-Fi; si no se conectan, usar `npx expo start --tunnel`.
+- **En el navegador:** apretar `w` en la terminal. Sirve para recorrer las pantallas, pero no para escanear, exportar ni compartir el remito.
+- **En un emulador:** apretar `a` para Android (con Android Studio instalado) o `i` para el simulador de iOS (solo en Mac).
+
+Al abrirla por primera vez pide un nombre: puede ser cualquiera. Para probar el escaneo sirve el código de barras de cualquier producto.
+
+### Chequeos antes de commitear
 
 ```bash
 npx tsc --noEmit
@@ -114,3 +139,9 @@ npx eas-cli@latest build -p android --profile preview
 ```
 
 El perfil `preview` genera un `.apk` instalable (no un `.aab`) y sube el número de versión en cada build, así el APK nuevo se instala encima del anterior sin perder las cargas guardadas. El APK se descarga desde la página del build en expo.dev. Todas las versiones tienen que firmarse con la misma clave, que EAS guarda en la cuenta de Expo.
+
+## Licencia
+
+Copyright (c) 2026 Bautista Ribotta. Todos los derechos reservados.
+
+El código se publica solo para que se pueda ver. Se puede descargar y ejecutar de forma local para evaluarlo, pero no está permitido usarlo con otro fin, copiarlo, modificarlo ni distribuirlo sin permiso por escrito del autor. El detalle está en [LICENSE](LICENSE).
